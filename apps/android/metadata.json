@@ -1,0 +1,6 @@
+{
+  "name": "ClipVault",
+  "description": "Material 3 quick-capture and browsing companion for Supabase with floating right-edge bubble, Share Sheet receiver, screenshot auto-prompt, offline Room queue, WorkManager sync, and GitHub Releases updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

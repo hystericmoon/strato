@@ -1,0 +1,543 @@
+package com.example.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.example.ClipVaultApp
+import com.example.MainActivity
+import com.example.R
+import com.example.data.util.ClipboardInspector
+import com.example.data.util.ClipboardPayload
+import com.example.ui.components.CaptureCardContent
+import com.example.ui.theme.ClipVaultTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Foreground Service hosting a draggable right-edge Material 3 bubble pill via WindowManager
+ * (TYPE_APPLICATION_OVERLAY). Tapping expands an M3 elevated card (surfaceContainerHigh, 28dp)
+ * with automatic clipboard inspection, 1-tap Paste, image preview, collection FilterChips,
+ * tag input, and optional Screenshot Auto-Prompt badge.
+ */
+class FloatingBubbleService : Service() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var windowManager: WindowManager
+    private lateinit var overlayLifecycleOwner: OverlayLifecycleOwner
+    private lateinit var layoutParams: WindowManager.LayoutParams
+    private var overlayView: ComposeView? = null
+    private var screenshotObserver: ScreenshotObserver? = null
+
+    private var isExpanded by mutableStateOf(false)
+    private var draftTextOrUrl by mutableStateOf("")
+    private var draftImageUri by mutableStateOf<Uri?>(null)
+    private var draftCollectionId by mutableStateOf<String?>(null)
+    private var draftTags by mutableStateOf("")
+    private var isSaving by mutableStateOf(false)
+    private var saveError by mutableStateOf<String?>(null)
+    private var pendingScreenshotUri by mutableStateOf<Uri?>(null)
+
+    private val appContainer
+        get() = (application as ClipVaultApp).container
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+
+        isRunningFlow.value = true
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        overlayLifecycleOwner = OverlayLifecycleOwner().apply { performCreate() }
+
+        createNotificationChannel()
+        startForegroundSafely()
+        setupOverlayWindow()
+        observeSettingsForScreenshots()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            serviceScope.launch {
+                appContainer.settingsDataStore.setBubbleEnabled(false)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        isRunningFlow.value = false
+        screenshotObserver?.stop()
+        overlayView?.let { view ->
+            runCatching { windowManager.removeView(view) }
+        }
+        overlayView = null
+        if (::overlayLifecycleOwner.isInitialized) {
+            overlayLifecycleOwner.performDestroy()
+        }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startForegroundSafely() {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun observeSettingsForScreenshots() {
+        screenshotObserver = ScreenshotObserver(this) { uri ->
+            pendingScreenshotUri = uri
+        }
+        serviceScope.launch {
+            appContainer.settingsDataStore.settingsFlow.collectLatest { settings ->
+                if (settings.screenshotAutoPromptEnabled &&
+                    ScreenshotObserver.hasMediaReadPermission(this@FloatingBubbleService)
+                ) {
+                    screenshotObserver?.start()
+                } else {
+                    screenshotObserver?.stop()
+                    pendingScreenshotUri = null
+                }
+            }
+        }
+    }
+
+    private fun setupOverlayWindow() {
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        layoutParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            collapsedFlags(),
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 0
+            y = 320
+        }
+
+        serviceScope.launch {
+            val savedY = appContainer.settingsDataStore.currentSettings().bubbleYOffset
+            layoutParams.y = savedY.coerceIn(80, 1400)
+            overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+        }
+
+        val composeView = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(overlayLifecycleOwner)
+            setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val settings by appContainer.settingsDataStore.settingsFlow.collectAsState(
+                    initial = com.example.data.prefs.AppSettings()
+                )
+                val collections by appContainer.vaultRepository.collectionsFlow.collectAsState(
+                    initial = emptyList()
+                )
+                val pendingCount by appContainer.vaultRepository.pendingCountFlow.collectAsState(
+                    initial = 0
+                )
+
+                ClipVaultTheme(
+                    themeMode = settings.themeMode,
+                    dynamicColor = settings.dynamicColorEnabled
+                ) {
+                    if (!isExpanded) {
+                        CollapsedEdgeBubble(
+                            pendingSyncCount = pendingCount,
+                            hasReadyScreenshot = pendingScreenshotUri != null,
+                            onTapBubble = { openCaptureCard(usePendingScreenshot = pendingScreenshotUri != null) },
+                            onDismissScreenshotBadge = { pendingScreenshotUri = null },
+                            onDragVertically = { deltaY ->
+                                val maxY = (resources.displayMetrics.heightPixels - 220).coerceAtLeast(200)
+                                val params = this@FloatingBubbleService.layoutParams
+                                params.y = (params.y + deltaY.roundToInt()).coerceIn(80, maxY)
+                                overlayView?.let { v ->
+                                    runCatching { windowManager.updateViewLayout(v, params) }
+                                }
+                            },
+                            onDragEnd = {
+                                val finalY = this@FloatingBubbleService.layoutParams.y
+                                serviceScope.launch {
+                                    appContainer.settingsDataStore.setBubbleYOffset(finalY)
+                                }
+                            }
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .widthIn(min = 310.dp, max = 380.dp)
+                        ) {
+                            CaptureCardContent(
+                                headerTitle = if (draftImageUri != null && pendingScreenshotUri != null) {
+                                    "Save Screenshot"
+                                } else {
+                                    "Quick Capture"
+                                },
+                                textOrUrl = draftTextOrUrl,
+                                onTextOrUrlChange = {
+                                    draftTextOrUrl = it
+                                    saveError = null
+                                },
+                                imageUri = draftImageUri,
+                                onClearImage = {
+                                    draftImageUri = null
+                                    pendingScreenshotUri = null
+                                },
+                                collections = collections,
+                                selectedCollectionId = draftCollectionId,
+                                onSelectCollection = { draftCollectionId = it },
+                                tagsText = draftTags,
+                                onTagsTextChange = { draftTags = it },
+                                isSaving = isSaving,
+                                errorMessage = saveError,
+                                onPasteClick = { applyClipboardToDraft(explicitPaste = true) },
+                                onSaveClick = { submitCapture() },
+                                onDismiss = { collapseCaptureCard() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        overlayView = composeView
+        windowManager.addView(composeView, layoutParams)
+    }
+
+    private fun openCaptureCard(usePendingScreenshot: Boolean) {
+        saveError = null
+        draftTextOrUrl = ""
+        draftTags = ""
+        draftImageUri = null
+
+        val readyShot = pendingScreenshotUri
+        if (usePendingScreenshot && readyShot != null) {
+            draftImageUri = readyShot
+            pendingScreenshotUri = null
+        } else {
+            applyClipboardToDraft(explicitPaste = false)
+        }
+
+        isExpanded = true
+        layoutParams.flags = expandedFlags()
+        layoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+    }
+
+    private fun collapseCaptureCard() {
+        isExpanded = false
+        saveError = null
+        layoutParams.flags = collapsedFlags()
+        layoutParams.x = 0
+        overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+    }
+
+    private fun applyClipboardToDraft(explicitPaste: Boolean) {
+        when (val payload = ClipboardInspector.inspect(this)) {
+            is ClipboardPayload.Image -> {
+                draftImageUri = payload.uri
+                saveError = null
+            }
+            is ClipboardPayload.Url -> {
+                draftTextOrUrl = payload.fullText
+                saveError = null
+            }
+            is ClipboardPayload.Text -> {
+                draftTextOrUrl = payload.text
+                saveError = null
+            }
+            ClipboardPayload.Empty -> {
+                if (explicitPaste) {
+                    Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun submitCapture() {
+        if (isSaving) return
+        isSaving = true
+        saveError = null
+        serviceScope.launch {
+            val result = appContainer.vaultRepository.enqueueCapture(
+                rawTextOrUrl = draftTextOrUrl,
+                imageUri = draftImageUri,
+                collectionId = draftCollectionId,
+                tagsInput = draftTags
+            )
+            isSaving = false
+            result.onSuccess {
+                Toast.makeText(
+                    this@FloatingBubbleService,
+                    "Saved to ClipVault queue",
+                    Toast.LENGTH_SHORT
+                ).show()
+                draftTextOrUrl = ""
+                draftImageUri = null
+                draftTags = ""
+                collapseCaptureCard()
+            }.onFailure { err ->
+                saveError = err.message ?: "Unable to save capture"
+            }
+        }
+    }
+
+    private fun collapsedFlags(): Int =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+    private fun expandedFlags(): Int =
+        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.notification_channel_bubble_name),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = getString(R.string.notification_channel_bubble_desc)
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPending = PendingIntent.getActivity(
+            this,
+            10,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = Intent(this, FloatingBubbleService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPending = PendingIntent.getService(
+            this,
+            11,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(getString(R.string.notification_bubble_title))
+            .setContentText(getString(R.string.notification_bubble_text))
+            .setOngoing(true)
+            .setContentIntent(openPending)
+            .addAction(0, getString(R.string.notification_action_open), openPending)
+            .addAction(0, getString(R.string.notification_action_stop), stopPending)
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "clipvault_floating_bubble"
+        private const val NOTIFICATION_ID = 4102
+        private const val ACTION_STOP = "com.example.action.STOP_BUBBLE"
+
+        val isRunningFlow = MutableStateFlow(false)
+
+        fun start(context: Context) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, FloatingBubbleService::class.java)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, FloatingBubbleService::class.java))
+        }
+    }
+}
+
+@Composable
+private fun CollapsedEdgeBubble(
+    pendingSyncCount: Int,
+    hasReadyScreenshot: Boolean,
+    onTapBubble: () -> Unit,
+    onDismissScreenshotBadge: () -> Unit,
+    onDragVertically: (Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 4.dp)
+    ) {
+        // Subtle right-edge "Screenshot ready" chip when ScreenshotObserver fires
+        AnimatedVisibility(
+            visible = hasReadyScreenshot,
+            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 2 }),
+            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 2 })
+        ) {
+            Surface(
+                onClick = onTapBubble,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                tonalElevation = 6.dp,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoCamera,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Screenshot ready",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    IconButton(
+                        onClick = onDismissScreenshotBadge,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss screenshot badge",
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Right-edge docked draggable pill
+        Surface(
+            onClick = onTapBubble,
+            shape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 4.dp, bottomEnd = 4.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            tonalElevation = 8.dp,
+            shadowElevation = 8.dp,
+            modifier = Modifier.pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = { onDragEnd() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragVertically(dragAmount.y)
+                    }
+                )
+            }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BookmarkAdd,
+                    contentDescription = "Open ClipVault quick capture",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+                if (pendingSyncCount > 0) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = pendingSyncCount.coerceAtMost(9).toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

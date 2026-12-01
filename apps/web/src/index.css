@@ -1,0 +1,274 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+   Material Design 3 (M3) Design Tokens — Tonal Slate-Cobalt Palette
+   ============================================================================ */
+:root {
+  /* Primary */
+  --md-sys-color-primary: #1a5c8a;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #d2e4ff;
+  --md-sys-color-on-primary-container: #001d35;
+
+  /* Secondary */
+  --md-sys-color-secondary: #51606f;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #d5e4f6;
+  --md-sys-color-on-secondary-container: #0e1d2a;
+
+  /* Tertiary */
+  --md-sys-color-tertiary: #68587a;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #efdbff;
+  --md-sys-color-on-tertiary-container: #231533;
+
+  /* Tonal Surface Elevation Ladder */
+  --md-sys-color-surface: #f8f9fc;
+  --md-sys-color-surface-dim: #d8dae0;
+  --md-sys-color-surface-bright: #f8f9fc;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f2f4f8;
+  --md-sys-color-surface-container: #eceef4;
+  --md-sys-color-surface-container-high: #e6e8ef;
+  --md-sys-color-surface-container-highest: #e0e2e9;
+
+  /* Content & Outlines */
+  --md-sys-color-on-surface: #191c20;
+  --md-sys-color-on-surface-variant: #43474e;
+  --md-sys-color-outline: #73777f;
+  --md-sys-color-outline-variant: #c3c7cf;
+
+  /* Inverse (Snackbar & high-contrast accents) */
+  --md-sys-color-inverse-surface: #2e3135;
+  --md-sys-color-inverse-on-surface: #eff0f7;
+  --md-sys-color-inverse-primary: #9ccbff;
+
+  /* Semantic */
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-warning-container: #ffedd5;
+  --md-sys-color-on-warning-container: #7c2d12;
+
+  /* Scrim */
+  --md-sys-color-scrim: rgba(15, 23, 42, 0.42);
+
+  /* M3 Shape Tokens */
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
+
+  /* M3 Elevation Shadows */
+  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.08), 0 1px 3px 1px rgba(0, 0, 0, 0.05);
+  --md-sys-elevation-2: 0 1px 2px rgba(0, 0, 0, 0.1), 0 2px 6px 2px rgba(0, 0, 0, 0.06);
+  --md-sys-elevation-3: 0 4px 8px 3px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.12);
+
+  /* Typography Families */
+  --md-ref-typeface-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --md-ref-typeface-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --md-ref-typeface-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark {
+  /* Primary */
+  --md-sys-color-primary: #9ccbff;
+  --md-sys-color-on-primary: #003256;
+  --md-sys-color-primary-container: #00497a;
+  --md-sys-color-on-primary-container: #d2e4ff;
+
+  /* Secondary */
+  --md-sys-color-secondary: #b9c8da;
+  --md-sys-color-on-secondary: #233240;
+  --md-sys-color-secondary-container: #3a4857;
+  --md-sys-color-on-secondary-container: #d5e4f6;
+
+  /* Tertiary */
+  --md-sys-color-tertiary: #d3bfe6;
+  --md-sys-color-on-tertiary: #382a49;
+  --md-sys-color-tertiary-container: #504061;
+  --md-sys-color-on-tertiary-container: #efdbff;
+
+  /* Tonal Surface Elevation Ladder */
+  --md-sys-color-surface: #111318;
+  --md-sys-color-surface-dim: #111318;
+  --md-sys-color-surface-bright: #37393e;
+  --md-sys-color-surface-container-lowest: #0c0e13;
+  --md-sys-color-surface-container-low: #191c20;
+  --md-sys-color-surface-container: #1d2024;
+  --md-sys-color-surface-container-high: #282a2f;
+  --md-sys-color-surface-container-highest: #33353a;
+
+  /* Content & Outlines */
+  --md-sys-color-on-surface: #e2e2e9;
+  --md-sys-color-on-surface-variant: #c3c7cf;
+  --md-sys-color-outline: #8d9199;
+  --md-sys-color-outline-variant: #43474e;
+
+  /* Inverse */
+  --md-sys-color-inverse-surface: #e2e2e9;
+  --md-sys-color-inverse-on-surface: #2e3135;
+  --md-sys-color-inverse-primary: #1a5c8a;
+
+  /* Semantic */
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+  --md-sys-color-warning-container: #4a2810;
+  --md-sys-color-on-warning-container: #fed7aa;
+
+  /* Scrim */
+  --md-sys-color-scrim: rgba(0, 0, 0, 0.64);
+
+  /* Elevation */
+  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.34), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-3: 0 4px 10px 3px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+@layer base {
+  html {
+    font-family: var(--md-ref-typeface-body);
+    background-color: var(--md-sys-color-surface);
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .dark body {
+    letter-spacing: 0.008em;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--md-ref-typeface-display);
+  }
+
+  .font-mono-code {
+    font-family: var(--md-ref-typeface-mono);
+  }
+
+  button, a, input, select, textarea {
+    outline-color: var(--md-sys-color-primary);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* M3 Typography Scale Utilities */
+.m3-headline-medium {
+  font-family: var(--md-ref-typeface-display);
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.m3-headline-small {
+  font-family: var(--md-ref-typeface-display);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.m3-title-large {
+  font-family: var(--md-ref-typeface-display);
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.m3-title-medium {
+  font-family: var(--md-ref-typeface-display);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.m3-title-small {
+  font-family: var(--md-ref-typeface-display);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.m3-body-large {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+}
+
+.m3-body-medium {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+.m3-body-small {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+.m3-label-large {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+}
+
+.m3-label-medium {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.m3-label-small {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.025em;
+}
+
+/* M3 State Layer helper */
+.m3-state-layer {
+  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle custom scrollbar */
+.m3-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.m3-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.m3-scroll::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Pebble",
+  "description": "Personal bookmark manager and visual moodboard built with Material Design 3 and Supabase Realtime.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

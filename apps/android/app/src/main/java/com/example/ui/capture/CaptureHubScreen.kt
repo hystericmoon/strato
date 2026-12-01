@@ -65,8 +65,8 @@ import com.example.data.local.CaptureItemEntity
 import com.example.data.local.SyncStatus
 import com.example.data.prefs.AppSettings
 import com.example.service.ScreenshotObserver
-import com.example.ui.theme.PendingAccent
-import com.example.ui.theme.SyncedAccent
+import com.example.ui.theme.pendingStatusColor
+import com.example.ui.theme.syncedStatusColor
 
 @Composable
 fun CaptureHubScreen(
@@ -145,14 +145,13 @@ fun CaptureHubScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Control the right-edge bubble, screenshot prompts, and offline Room queue.",
+                    text = "Floating bubble, screenshot prompts, and offline queue.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // 1. Floating Right-Edge Bubble Card
         item(key = "bubble_control_card") {
             ElevatedCard(
                 shape = RoundedCornerShape(24.dp),
@@ -337,7 +336,7 @@ fun CaptureHubScreen(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Share links, text, or images from any app to \"Save to ClipVault\".",
+                            text = "Share links, text, or images from any app to \"Save to Strato\".",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -345,29 +344,30 @@ fun CaptureHubScreen(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Active",
-                        tint = SyncedAccent,
+                        tint = syncedStatusColor(),
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        // 4. Offline Queue Header & Controls
         item(key = "offline_queue_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Offline Sync Queue (${queueItems.size})",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Persisted in Room • Backed by WorkManager",
+                        text = "Saved locally until synced",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -378,7 +378,7 @@ fun CaptureHubScreen(
                             onClick = onRetryFailed,
                             modifier = Modifier.testTag("queue_retry_failed_button")
                         ) {
-                            Text("Retry")
+                            Text("Retry", maxLines = 1)
                         }
                     }
                     Button(
@@ -392,7 +392,7 @@ fun CaptureHubScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sync")
+                        Text("Sync", maxLines = 1)
                     }
                 }
             }
@@ -413,7 +413,7 @@ fun CaptureHubScreen(
                         Icon(
                             imageVector = Icons.Rounded.CloudDone,
                             contentDescription = null,
-                            tint = SyncedAccent,
+                            tint = syncedStatusColor(),
                             modifier = Modifier.size(28.dp)
                         )
                         Column {
@@ -448,10 +448,11 @@ private fun QueueItemCard(
     onRetry: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val pendingColor = pendingStatusColor()
     val (statusIcon, statusTint) = when (item.syncStatus) {
         SyncStatus.SYNCING -> Icons.Rounded.CloudSync to MaterialTheme.colorScheme.primary
         SyncStatus.FAILED -> Icons.Rounded.ErrorOutline to MaterialTheme.colorScheme.error
-        else -> Icons.Rounded.Schedule to PendingAccent
+        else -> Icons.Rounded.Schedule to pendingColor
     }
 
     Surface(

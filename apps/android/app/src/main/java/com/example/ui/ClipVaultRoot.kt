@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.BubbleChart
@@ -296,6 +298,7 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
                 modifier = Modifier
                     .padding(16.dp)
                     .widthIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
                 CaptureCardContent(
                     headerTitle = "Quick Capture",

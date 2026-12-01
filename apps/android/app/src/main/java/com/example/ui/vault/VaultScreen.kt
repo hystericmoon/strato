@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
@@ -65,6 +69,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,8 +81,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -90,8 +98,8 @@ import com.example.data.local.SyncStatus
 import com.example.data.prefs.AppSettings
 import com.example.ui.VaultFilterState
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.PendingAccent
-import com.example.ui.theme.SyncedAccent
+import com.example.ui.theme.pendingStatusColor
+import com.example.ui.theme.syncedStatusColor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -121,6 +129,7 @@ fun VaultScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val collectionMap = remember(collections) { collections.associateBy { it.id } }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
     var previewImageModel by remember { mutableStateOf<Any?>(null) }
@@ -135,7 +144,6 @@ fun VaultScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Editorial Top Header & Connection Pill
             item(key = "vault_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -144,15 +152,15 @@ fun VaultScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "ClipVault",
+                            text = "Strato",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = when {
-                                !settings.isSignedIn -> "Offline mode • Connect Supabase in Settings"
-                                pendingCount > 0 -> "$pendingCount queued for cloud sync"
-                                else -> "Synced with ${settings.userEmail.ifBlank { "Supabase" }}"
+                                !settings.isSignedIn -> "Offline — sign in via Settings to sync"
+                                pendingCount > 0 -> "$pendingCount queued for sync"
+                                else -> "Synced as ${settings.userEmail.ifBlank { "Supabase user" }}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -262,7 +270,6 @@ fun VaultScreen(
                 }
             }
 
-            // Search Field
             item(key = "search_bar") {
                 OutlinedTextField(
                     value = filterState.query,
@@ -288,6 +295,8 @@ fun VaultScreen(
                         }
                     },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     shape = RoundedCornerShape(24.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -401,7 +410,10 @@ fun VaultScreen(
                         onOpenUrl = onOpenUrl,
                         onCopyText = { text ->
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("ClipVault", text))
+                            cm?.setPrimaryClip(ClipData.newPlainText("Strato", text))
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         onPreviewImage = { model -> previewImageModel = model },
                         onRetry = { onRetryItem(item.localId) },
@@ -692,11 +704,13 @@ private fun VaultCaptureCard(
 
 @Composable
 private fun ItemSyncBadge(status: String) {
+    val syncedColor = syncedStatusColor()
+    val pendingColor = pendingStatusColor()
     val (icon, label, tint) = when (status) {
-        SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, "Synced", SyncedAccent)
+        SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, "Synced", syncedColor)
         SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, "Syncing", MaterialTheme.colorScheme.primary)
         SyncStatus.FAILED -> Triple(Icons.Rounded.ErrorOutline, "Failed", MaterialTheme.colorScheme.error)
-        else -> Triple(Icons.Rounded.Schedule, "Pending", PendingAccent)
+        else -> Triple(Icons.Rounded.Schedule, "Pending", pendingColor)
     }
 
     Surface(
@@ -743,10 +757,11 @@ private fun StatusChipPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = container
+        color = container,
+        modifier = Modifier.minimumInteractiveComponentSize()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -773,6 +788,7 @@ private fun StatusChipPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VaultEmptyStateCard(
     isSignedIn: Boolean,
@@ -803,21 +819,24 @@ private fun VaultEmptyStateCard(
                     .clip(RoundedCornerShape(20.dp))
             )
             Text(
-                text = if (hasFilters) "No matching captures" else "Your ClipVault is ready",
+                text = if (hasFilters) "No matching captures" else "Your Strato vault is ready",
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = when {
-                    hasFilters -> "Try clearing your search or switching collections."
-                    !isSignedIn -> "Save links, notes, and screenshots offline right now, or connect Supabase in Settings to sync across devices."
-                    else -> "Tap Capture below, share from any app, or use the floating right-edge bubble."
+                    hasFilters -> "Clear your search or switch collections to view saved items."
+                    !isSignedIn -> "Save links, notes, and screenshots locally now, or sign in via Settings to sync."
+                    else -> "Capture from below, share from any app, or open the edge bubble."
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 if (hasFilters) {
@@ -848,7 +867,7 @@ private fun VaultEmptyStateCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Connect")
+                            Text("Settings")
                         }
                     }
                 }

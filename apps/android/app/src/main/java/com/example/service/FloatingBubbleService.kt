@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -204,6 +205,14 @@ class FloatingBubbleService : Service() {
             setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
             setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setOnTouchListener { _, event ->
+                if (isExpanded && event.action == MotionEvent.ACTION_OUTSIDE) {
+                    collapseCaptureCard()
+                    true
+                } else {
+                    false
+                }
+            }
             setContent {
                 val settings by appContainer.settingsDataStore.settingsFlow.collectAsState(
                     initial = com.example.data.prefs.AppSettings()
@@ -349,7 +358,7 @@ class FloatingBubbleService : Service() {
             result.onSuccess {
                 Toast.makeText(
                     this@FloatingBubbleService,
-                    "Saved to ClipVault queue",
+                    "Saved to Strato queue",
                     Toast.LENGTH_SHORT
                 ).show()
                 draftTextOrUrl = ""
@@ -481,13 +490,13 @@ private fun CollapsedEdgeBubble(
                     )
                     IconButton(
                         onClick = onDismissScreenshotBadge,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Dismiss screenshot badge",
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -518,7 +527,7 @@ private fun CollapsedEdgeBubble(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.BookmarkAdd,
-                    contentDescription = "Open ClipVault quick capture",
+                    contentDescription = "Open Strato quick capture",
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(22.dp)
                 )

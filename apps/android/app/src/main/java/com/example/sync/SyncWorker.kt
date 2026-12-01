@@ -33,21 +33,23 @@ class SyncWorker(
         private const val UNIQUE_SYNC_WORK = "clipvault_supabase_sync"
 
         fun enqueue(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build()
+            runCatching {
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
 
-            val request = OneTimeWorkRequestBuilder<SyncWorker>()
-                .setConstraints(constraints)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-                .build()
+                val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                    .setConstraints(constraints)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
+                    .build()
 
-            WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork(
-                    UNIQUE_SYNC_WORK,
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
-                    request
-                )
+                WorkManager.getInstance(context.applicationContext)
+                    .enqueueUniqueWork(
+                        UNIQUE_SYNC_WORK,
+                        ExistingWorkPolicy.APPEND_OR_REPLACE,
+                        request
+                    )
+            }
         }
     }
 }

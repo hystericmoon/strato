@@ -113,3 +113,16 @@ fun ClipVaultTheme(
         content = content
     )
 }
+
+@Composable
+fun syncedStatusColor(): androidx.compose.ui.graphics.Color {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.5f
+    return if (isDarkSurface) SyncedAccentDark else SyncedAccentLight
+}
+
+@Composable
+fun pendingStatusColor(): androidx.compose.ui.graphics.Color {
+    val isDarkSurface = MaterialTheme.colorScheme.surface.red < 0.5f
+    return if (isDarkSurface) PendingAccentDark else PendingAccentLight
+}
+

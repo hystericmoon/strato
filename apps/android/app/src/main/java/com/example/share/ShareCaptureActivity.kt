@@ -39,22 +39,22 @@ import kotlinx.coroutines.launch
  */
 class ShareCaptureActivity : ComponentActivity() {
 
+    private var sharedTextState by mutableStateOf("")
+    private var sharedSubjectState by mutableStateOf<String?>(null)
+    private var sharedImageState by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         val container = (application as ClipVaultApp).container
-        val initialSharedText = extractSharedText(intent)
-        val initialSharedSubject = intent?.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
-        val initialSharedImage = extractSharedImageUri(intent)
+        applyIncomingIntent(intent)
 
         setContent {
             val settings by container.settingsDataStore.settingsFlow.collectAsState(initial = AppSettings())
             val collections by container.vaultRepository.collectionsFlow.collectAsState(initial = emptyList())
             val scope = rememberCoroutineScope()
 
-            var textOrUrl by remember { mutableStateOf(initialSharedText) }
-            var imageUri by remember { mutableStateOf(initialSharedImage) }
             var selectedCollectionId by remember { mutableStateOf<String?>(null) }
             var tagsText by remember { mutableStateOf("") }
             var isSaving by remember { mutableStateOf(false) }
@@ -85,19 +85,19 @@ class ShareCaptureActivity : ComponentActivity() {
                             ) { /* consume clicks inside card */ }
                     ) {
                         CaptureCardContent(
-                            headerTitle = "Save to ClipVault",
-                            headerSubtitle = if (imageUri != null) {
+                            headerTitle = "Save to Strato",
+                            headerSubtitle = if (sharedImageState != null) {
                                 "Shared image • Compresses & uploads to media"
                             } else {
                                 "Shared item • Queued for Supabase sync"
                             },
-                            textOrUrl = textOrUrl,
+                            textOrUrl = sharedTextState,
                             onTextOrUrlChange = {
-                                textOrUrl = it
+                                sharedTextState = it
                                 errorMessage = null
                             },
-                            imageUri = imageUri,
-                            onClearImage = { imageUri = null },
+                            imageUri = sharedImageState,
+                            onClearImage = { sharedImageState = null },
                             collections = collections,
                             selectedCollectionId = selectedCollectionId,
                             onSelectCollection = { selectedCollectionId = it },
@@ -107,9 +107,9 @@ class ShareCaptureActivity : ComponentActivity() {
                             errorMessage = errorMessage,
                             onPasteClick = {
                                 when (val clip = ClipboardInspector.inspect(this@ShareCaptureActivity)) {
-                                    is ClipboardPayload.Image -> imageUri = clip.uri
-                                    is ClipboardPayload.Url -> textOrUrl = clip.fullText
-                                    is ClipboardPayload.Text -> textOrUrl = clip.text
+                                    is ClipboardPayload.Image -> sharedImageState = clip.uri
+                                    is ClipboardPayload.Url -> sharedTextState = clip.fullText
+                                    is ClipboardPayload.Text -> sharedTextState = clip.text
                                     ClipboardPayload.Empty -> Toast.makeText(
                                         this@ShareCaptureActivity,
                                         "Clipboard is empty",
@@ -123,9 +123,9 @@ class ShareCaptureActivity : ComponentActivity() {
                                 errorMessage = null
                                 scope.launch {
                                     val res = container.vaultRepository.enqueueCapture(
-                                        rawTextOrUrl = textOrUrl,
-                                        title = initialSharedSubject,
-                                        imageUri = imageUri,
+                                        rawTextOrUrl = sharedTextState,
+                                        title = sharedSubjectState,
+                                        imageUri = sharedImageState,
                                         collectionId = selectedCollectionId,
                                         tagsInput = tagsText
                                     )
@@ -133,7 +133,7 @@ class ShareCaptureActivity : ComponentActivity() {
                                     res.onSuccess {
                                         Toast.makeText(
                                             this@ShareCaptureActivity,
-                                            "Saved to ClipVault",
+                                            "Saved to Strato",
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         finish()
@@ -148,6 +148,18 @@ class ShareCaptureActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyIncomingIntent(intent)
+    }
+
+    private fun applyIncomingIntent(intent: Intent?) {
+        sharedTextState = extractSharedText(intent)
+        sharedSubjectState = intent?.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
+        sharedImageState = extractSharedImageUri(intent)
     }
 
     private fun extractSharedText(intent: Intent?): String {

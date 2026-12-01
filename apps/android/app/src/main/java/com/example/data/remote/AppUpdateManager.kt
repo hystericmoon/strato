@@ -55,15 +55,23 @@ class AppUpdateManager(
     )
 
     fun normalizeReleaseEndpoint(rawInput: String): String? {
-        val trimmed = rawInput.trim()
+        val trimmed = rawInput.trim().trimEnd('/')
         if (trimmed.isBlank()) return null
 
-        val candidate = if (trimmed.startsWith("https://")) {
-            trimmed
-        } else if (!trimmed.contains("://") && Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(trimmed)) {
-            "https://api.github.com/repos/$trimmed/releases/latest"
-        } else {
-            return null
+        val candidate = when {
+            !trimmed.contains("://") && Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(trimmed) ->
+                "https://api.github.com/repos/$trimmed/releases/latest"
+            trimmed.startsWith("https://github.com/") -> {
+                val parsed = trimmed.toHttpUrlOrNull() ?: return null
+                val segments = parsed.pathSegments.filter { it.isNotBlank() }
+                if (segments.size >= 2) {
+                    val owner = segments[0]
+                    val repo = segments[1].removeSuffix(".git")
+                    "https://api.github.com/repos/$owner/$repo/releases/latest"
+                } else return null
+            }
+            trimmed.startsWith("https://") -> trimmed
+            else -> return null
         }
 
         val httpUrl = candidate.toHttpUrlOrNull() ?: return null
@@ -82,7 +90,7 @@ class AppUpdateManager(
             val request = Request.Builder()
                 .url(endpoint)
                 .addHeader("Accept", "application/vnd.github+json")
-                .addHeader("User-Agent", "ClipVault-Android/${BuildConfig.VERSION_NAME}")
+                .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
                 .get()
                 .build()
 
@@ -115,7 +123,7 @@ class AppUpdateManager(
                             tagName = dto.tagName,
                             releaseName = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
                             releaseNotes = dto.body?.takeIf { it.isNotBlank() }
-                                ?: "A newer release of ClipVault is ready to install.",
+                                ?: "A newer release of Strato is ready to install.",
                             remoteVersionCode = maxOf(remoteVersionCode, BuildConfig.VERSION_CODE + 1),
                             apkDownloadUrl = apkAsset?.browserDownloadUrl,
                             apkFilename = apkAsset?.name,
@@ -156,7 +164,7 @@ class AppUpdateManager(
 
         val request = Request.Builder()
             .url(downloadUrl)
-            .addHeader("User-Agent", "ClipVault-Android/${BuildConfig.VERSION_NAME}")
+            .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
             .get()
             .build()
 

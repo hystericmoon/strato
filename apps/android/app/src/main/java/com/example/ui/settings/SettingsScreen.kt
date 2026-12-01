@@ -1,13 +1,14 @@
 package com.example.ui.settings
 
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
@@ -58,26 +60,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
-import com.example.R
 import com.example.data.prefs.AppSettings
 import com.example.service.ScreenshotObserver
 import com.example.ui.UpdateDialogState
 import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.SyncedAccent
+import com.example.ui.theme.syncedStatusColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -94,6 +96,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val syncedColor = syncedStatusColor()
 
     var email by remember { mutableStateOf(settings.userEmail) }
     var password by remember { mutableStateOf("") }
@@ -118,54 +122,37 @@ fun SettingsScreen(
         }
     }
 
+    val canSignIn = !isAuthBusy && settings.isSupabaseConfigured &&
+        email.isNotBlank() && password.isNotBlank()
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Hero Header Banner
-        item(key = "settings_hero") {
-            Box(
+        item(key = "settings_header") {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(148.dp)
-                    .clip(RoundedCornerShape(26.dp))
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_setup_header_1796044326640),
-                    contentDescription = "ClipVault cloud setup banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                Text(
+                    text = "Setup & Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.48f),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        Text(
-                            text = "Setup & Settings",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Text(
-                            text = "Connect your Supabase project, manage JWT sessions, and configure updates.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
-                        )
-                    }
-                }
+                Text(
+                    text = "Manage your Supabase session, capture triggers, and updates.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        // 1. Supabase Project Build Configuration Status (Read-Only from AI Studio Secrets)
         item(key = "supabase_config_card") {
             val hostLabel = remember(settings.normalizedSupabaseUrl) {
-                runCatching { android.net.Uri.parse(settings.normalizedSupabaseUrl).host }
+                runCatching { Uri.parse(settings.normalizedSupabaseUrl).host }
                     .getOrNull()
                     ?.takeIf { it.isNotBlank() }
                     ?: settings.normalizedSupabaseUrl
@@ -189,7 +176,8 @@ fun SettingsScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Icon(
                                 imageVector = if (settings.isSupabaseConfigured) {
@@ -199,30 +187,32 @@ fun SettingsScreen(
                                 },
                                 contentDescription = null,
                                 tint = if (settings.isSupabaseConfigured) {
-                                    SyncedAccent
+                                    syncedColor
                                 } else {
                                     MaterialTheme.colorScheme.tertiary
                                 }
                             )
                             Text(
                                 text = "Supabase Project",
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (settings.isSupabaseConfigured) {
-                                SyncedAccent.copy(alpha = 0.14f)
+                                syncedColor.copy(alpha = 0.14f)
                             } else {
                                 MaterialTheme.colorScheme.tertiaryContainer
                             }
                         ) {
                             Text(
-                                text = if (settings.isSupabaseConfigured) "Baked In" else "Secrets Needed",
+                                text = if (settings.isSupabaseConfigured) "Configured" else "Secrets Needed",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (settings.isSupabaseConfigured) {
-                                    SyncedAccent
+                                    syncedColor
                                 } else {
                                     MaterialTheme.colorScheme.onTertiaryContainer
                                 },
@@ -244,10 +234,12 @@ fun SettingsScreen(
                                 Text(
                                     text = hostLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "SUPABASE_URL & SUPABASE_ANON_KEY injected via AI Studio Secrets (BuildConfig).",
+                                    text = "Loaded from build secrets.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -256,11 +248,11 @@ fun SettingsScreen(
                     } else {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Add SUPABASE_URL and SUPABASE_ANON_KEY in the AI Studio Secrets panel, then rebuild so they are permanently baked into this APK.",
+                                text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets, then rebuild.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(12.dp)
@@ -271,7 +263,6 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Supabase Email / Password Authentication
         item(key = "supabase_auth_card") {
             ElevatedCard(
                 shape = RoundedCornerShape(24.dp),
@@ -294,10 +285,10 @@ fun SettingsScreen(
                                 Icons.Rounded.Person
                             },
                             contentDescription = null,
-                            tint = if (settings.isSignedIn) SyncedAccent else MaterialTheme.colorScheme.primary
+                            tint = if (settings.isSignedIn) syncedColor else MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (settings.isSignedIn) "Authenticated Session" else "Supabase Sign-In",
+                            text = if (settings.isSignedIn) "Account Session" else "Sign In",
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -319,16 +310,20 @@ fun SettingsScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = settings.userEmail.ifBlank { "Signed-in User" },
-                                    style = MaterialTheme.typography.titleSmall
+                                    text = settings.userEmail.ifBlank { "Signed-in account" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "user_id: ${settings.userId}",
+                                    text = "ID: ${settings.userId}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "JWT expires: $expiryText • Media path: {user_id}/{ts}-{file}",
+                                    text = "Token renews automatically • Expires $expiryText",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -352,7 +347,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Refresh JWT")
+                                Text("Refresh", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = onSignOut,
@@ -367,12 +362,12 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Sign Out")
+                                Text("Sign Out", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     } else {
                         Text(
-                            text = "Calls /auth/v1/token?grant_type=password and persists & refreshes your JWT in Jetpack DataStore.",
+                            text = "Sign in with your Supabase email and password to sync collections and captures.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -382,7 +377,10 @@ fun SettingsScreen(
                             onValueChange = { email = it },
                             label = { Text("Email") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_email_input"),
@@ -403,11 +401,22 @@ fun SettingsScreen(
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = "Toggle password visibility"
+                                        contentDescription = if (showPassword) "Hide password" else "Show password"
                                     )
                                 }
                             },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    if (canSignIn) {
+                                        onSignIn(email, password) { password = "" }
+                                    }
+                                }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("settings_password_input"),
@@ -416,9 +425,10 @@ fun SettingsScreen(
 
                         Button(
                             onClick = {
+                                focusManager.clearFocus()
                                 onSignIn(email, password) { password = "" }
                             },
-                            enabled = !isAuthBusy && settings.isSupabaseConfigured && email.isNotBlank() && password.isNotBlank(),
+                            enabled = canSignIn,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -440,7 +450,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Sign In with Supabase")
+                                Text("Sign In")
                             }
                         }
                     }
@@ -448,7 +458,6 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Screenshot Auto-Prompt & Appearance
         item(key = "appearance_capture_card") {
             ElevatedCard(
                 shape = RoundedCornerShape(24.dp),
@@ -468,7 +477,9 @@ fun SettingsScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PhotoCamera,
@@ -481,7 +492,7 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Show badge on edge bubble when screenshots are taken",
+                                    text = "Show a ready badge on the edge bubble after screenshots",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -515,12 +526,15 @@ fun SettingsScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Material 3 Theme",
+                            text = "Theme",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
                             FilterChip(
                                 selected = settings.themeMode == key,
@@ -536,13 +550,17 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
                                 Text(
-                                    text = "Dynamic Color (Material You)",
+                                    text = "Dynamic Color",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Match your Android wallpaper tonal surfaces",
+                                    text = "Adapt surfaces to your Android wallpaper palette",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -557,7 +575,6 @@ fun SettingsScreen(
             }
         }
 
-        // 4. In-App Auto-Updates (GitHub Releases)
         item(key = "updates_card") {
             ElevatedCard(
                 shape = RoundedCornerShape(24.dp),
@@ -580,11 +597,11 @@ fun SettingsScreen(
                         )
                         Column {
                             Text(
-                                text = "App Updates (GitHub Releases)",
+                                text = "App Updates",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Installed: v${BuildConfig.VERSION_NAME} (versionCode ${BuildConfig.VERSION_CODE})",
+                                text = "v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -594,9 +611,20 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = githubEndpoint,
                         onValueChange = { githubEndpoint = it },
-                        label = { Text("GitHub Repo or Latest Releases URL") },
-                        placeholder = { Text("owner/repo or https://api.github.com/repos/.../releases/latest") },
+                        label = { Text("GitHub Repo or Releases URL") },
+                        placeholder = { Text("owner/repo") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
+                                onCheckUpdatesNow(githubEndpoint)
+                            }
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_github_endpoint_input"),
@@ -609,9 +637,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Check for updates on app launch",
+                            text = "Check on app launch",
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
                         )
                         Switch(
                             checked = checkOnLaunch,
@@ -639,7 +669,7 @@ fun SettingsScreen(
                             onClick = { onSaveUpdatePrefs(githubEndpoint, checkOnLaunch) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Save URL")
+                            Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = {
@@ -648,7 +678,7 @@ fun SettingsScreen(
                             },
                             enabled = !updateState.isChecking,
                             modifier = Modifier
-                                .weight(1.3f)
+                                .weight(1.4f)
                                 .testTag("settings_check_updates_button")
                         ) {
                             if (updateState.isChecking) {
@@ -658,9 +688,9 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onPrimary
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Checking…")
+                                Text("Checking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             } else {
-                                Text("Check for App Updates")
+                                Text("Check Updates", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -668,7 +698,6 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Collapsible Supabase Schema Guide
         item(key = "schema_reference_card") {
             Surface(
                 onClick = { showSchemaReference = !showSchemaReference },
@@ -696,7 +725,7 @@ fun SettingsScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Expected Supabase Schema",
+                                text = "Supabase Schema Reference",
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -706,7 +735,7 @@ fun SettingsScreen(
                             } else {
                                 Icons.Rounded.ExpandMore
                             },
-                            contentDescription = "Toggle schema guide"
+                            contentDescription = if (showSchemaReference) "Collapse schema" else "Expand schema"
                         )
                     }
 

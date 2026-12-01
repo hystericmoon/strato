@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">ClipVault</string>
-    <string name="share_activity_label">Save to ClipVault</string>
+    <string name="app_name">Strato</string>
+    <string name="share_activity_label">Save to Strato</string>
     <string name="notification_channel_bubble_name">Floating Capture Bubble</string>
     <string name="notification_channel_bubble_desc">Keeps the right-edge quick capture bubble active across apps</string>
-    <string name="notification_bubble_title">ClipVault Bubble Active</string>
+    <string name="notification_bubble_title">Strato Bubble Active</string>
     <string name="notification_bubble_text">Tap the right-edge pill anytime to save links, notes, or images.</string>
     <string name="notification_action_open">Open Vault</string>
     <string name="notification_action_stop">Stop Bubble</string>

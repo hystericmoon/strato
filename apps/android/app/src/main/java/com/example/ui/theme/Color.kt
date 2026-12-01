@@ -74,6 +74,12 @@ val SurfaceContainerDark = Color(0xFF1A2122)
 val SurfaceContainerHighDark = Color(0xFF252C2D)
 val SurfaceContainerHighestDark = Color(0xFF2F3738)
 
-// Semantic Status Accents
-val SyncedAccent = Color(0xFF1E8E68)
-val PendingAccent = Color(0xFFD97706)
+// Semantic Status Accents (WCAG AA contrast across light & dark surfaces)
+val SyncedAccentLight = Color(0xFF0F6D4F)
+val SyncedAccentDark = Color(0xFF6EE7B7)
+val PendingAccentLight = Color(0xFF9A4D00)
+val PendingAccentDark = Color(0xFFFBBF24)
+
+val SyncedAccent = SyncedAccentLight
+val PendingAccent = PendingAccentLight
+

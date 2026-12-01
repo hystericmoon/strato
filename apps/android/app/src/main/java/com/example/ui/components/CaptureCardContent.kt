@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -210,18 +213,24 @@ fun CaptureCardContent(
                             onClick = onClearImage,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.62f))
+                                .padding(2.dp)
+                                .size(48.dp)
                                 .testTag("capture_clear_image_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remove attached image",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Remove attached image",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -342,7 +351,8 @@ fun CaptureCardContent(
                 }
             }
 
-            // Tag input field
+            val canSave = !isSaving && (textOrUrl.isNotBlank() || imageUri != null)
+
             OutlinedTextField(
                 value = tagsText,
                 onValueChange = onTagsTextChange,
@@ -358,6 +368,10 @@ fun CaptureCardContent(
                     )
                 },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { if (canSave) onSaveClick() }
+                ),
                 shape = RoundedCornerShape(16.dp)
             )
 
@@ -368,11 +382,21 @@ fun CaptureCardContent(
                 ) {
                     parsedTags.forEach { tag ->
                         AssistChip(
-                            onClick = { },
+                            onClick = {
+                                val remaining = parsedTags.filterNot { it.equals(tag, ignoreCase = true) }
+                                onTagsTextChange(remaining.joinToString(", "))
+                            },
                             label = {
                                 Text(
                                     text = "#$tag",
                                     style = MaterialTheme.typography.labelSmall
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Remove tag $tag",
+                                    modifier = Modifier.size(14.dp)
                                 )
                             }
                         )
@@ -388,8 +412,6 @@ fun CaptureCardContent(
                 )
             }
 
-            // Primary M3 Save Button
-            val canSave = !isSaving && (textOrUrl.isNotBlank() || imageUri != null)
             Button(
                 onClick = onSaveClick,
                 enabled = canSave,

@@ -205,6 +205,11 @@ class VaultRepository(
                     )
                     uploadedUrl = upload.publicUrl
                     uploadedStoragePath = upload.storagePath
+                    captureItemDao.updateUploadedMedia(
+                        localId = item.localId,
+                        remoteImageUrl = upload.publicUrl,
+                        storagePath = upload.storagePath
+                    )
                 }
 
                 val inserted = supabaseClient.insertItem(

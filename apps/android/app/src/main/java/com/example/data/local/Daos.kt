@@ -71,6 +71,22 @@ interface CaptureItemDao {
     @Query(
         """
         UPDATE capture_items
+        SET remoteImageUrl = :remoteImageUrl,
+            storagePath = :storagePath,
+            updatedAt = :updatedAt
+        WHERE localId = :localId
+        """
+    )
+    suspend fun updateUploadedMedia(
+        localId: String,
+        remoteImageUrl: String,
+        storagePath: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        """
+        UPDATE capture_items
         SET remoteId = :remoteId,
             remoteImageUrl = :remoteImageUrl,
             storagePath = :storagePath,

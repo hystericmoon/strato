@@ -353,7 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         lastCheckStatus = "Up to date (${result.currentVersion})"
                     )
                     if (!silentIfUpToDate) {
-                        _snackbarMessages.tryEmit("ClipVault is up to date (${result.latestTag})")
+                        _snackbarMessages.tryEmit("Strato is up to date (${result.latestTag})")
                     }
                 }
                 is UpdateCheckResult.Error -> {
@@ -372,11 +372,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadAndInstallUpdate() {
         val info = _updateState.value.updateInfo ?: return
         val downloadUrl = info.apkDownloadUrl ?: return
-        val filename = info.apkFilename ?: "clipvault-${info.tagName}.apk"
+        val filename = info.apkFilename ?: "strato-${info.tagName}.apk"
 
         if (!updateManager.canInstallPackages()) {
             _updateState.value = _updateState.value.copy(
-                downloadError = "Allow \"Install unknown apps\" for ClipVault, then tap Download & Install again."
+                downloadError = "Allow \"Install unknown apps\" for Strato, then tap Download & Install again."
             )
             runCatching { app.startActivity(updateManager.buildUnknownSourcesSettingsIntent()) }
             return

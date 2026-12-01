@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hub Sync — Extension Options</title>
+    <link rel="stylesheet" href="styles/m3-tokens.css" />
+    <style>
+      body {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 32px 24px 56px;
+      }
+      .page-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+      }
+      .page-title {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .page-subtitle {
+        color: var(--md-sys-color-on-surface-variant);
+        margin: 4px 0 0;
+        font-size: 14px;
+      }
+      .sections {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .section-title {
+        font-size: 16px;
+        font-weight: 600;
+        margin-bottom: 16px;
+      }
+      .form-grid {
+        display: grid;
+        gap: 14px;
+      }
+      .form-row-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .actions-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 4px;
+      }
+      .session-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+        border-radius: var(--md-sys-shape-corner-medium);
+        background-color: var(--md-sys-color-surface-container-high);
+        margin-bottom: 14px;
+        font-size: 13px;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="page-header">
+      <div>
+        <h1 class="page-title">Hub Sync Options</h1>
+        <p class="page-subtitle">Configure Supabase connection, RLS authentication, and Chrome Bookmarks sync schedule.</p>
+      </div>
+      <select id="themeSelect" class="m3-pill-input" style="width: 130px" aria-label="Color theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </header>
+
+    <main class="sections">
+      <div id="globalBanner" class="m3-banner hidden" role="status"></div>
+
+      <section class="m3-card">
+        <h2 class="section-title">Sync Schedule &amp; Baked Supabase Project</h2>
+        <div id="bakedEnvSummary" class="session-summary">
+          <div>
+            <strong id="bakedProjectHost">Supabase project baked at build time</strong>
+            <div id="bakedEnvMeta" class="m3-mono" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant)"></div>
+          </div>
+        </div>
+        <form id="settingsForm" class="form-grid">
+          <div class="form-row-2">
+            <div>
+              <label for="syncIntervalInput" class="m3-field-label">Sync Interval (minutes)</label>
+              <input
+                id="syncIntervalInput"
+                type="number"
+                min="1"
+                max="1440"
+                class="m3-pill-input m3-mono"
+                value="10"
+                required
+              />
+            </div>
+
+            <div>
+              <label for="rootFolderInput" class="m3-field-label">Root Bookmark Folder Name</label>
+              <input
+                id="rootFolderInput"
+                type="text"
+                class="m3-pill-input"
+                value="Hub Sync"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button type="submit" class="m3-btn m3-btn-filled">Save Settings</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="m3-card">
+        <h2 class="section-title">Supabase User Session (RLS)</h2>
+
+        <div id="sessionSummary" class="session-summary hidden">
+          <div>
+            <strong id="sessionEmail">Not signed in</strong>
+            <div id="sessionMeta" class="m3-mono" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant)"></div>
+          </div>
+          <div class="actions-row" style="margin-top: 0">
+            <button id="refreshJwtBtn" type="button" class="m3-btn m3-btn-tonal">Refresh JWT</button>
+            <button id="signOutBtn" type="button" class="m3-btn m3-btn-outlined">Sign Out</button>
+          </div>
+        </div>
+
+        <form id="authForm" class="form-grid">
+          <div class="form-row-2">
+            <div>
+              <label for="emailInput" class="m3-field-label">Email</label>
+              <input id="emailInput" type="email" class="m3-pill-input" placeholder="you@domain.com" required />
+            </div>
+
+            <div>
+              <label for="passwordInput" class="m3-field-label">Password</label>
+              <input id="passwordInput" type="password" class="m3-pill-input" placeholder="••••••••" required />
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button id="signInBtn" type="submit" class="m3-btn m3-btn-filled">Sign In to Supabase</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

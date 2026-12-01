@@ -1,0 +1,6 @@
+{
+  "name": "Hub Sync — Material Design 3 Chrome Extension",
+  "description": "Manifest V3 Chrome extension styled with Material Design 3 that syncs bookmarks, nested collections, and compressed media between Supabase and Chrome Bookmarks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

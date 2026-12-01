@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Hub Sync",
+  "name": "Strato Sphere",
   "version": "1.0.0",
   "description": "Material Design 3 Chrome extension that syncs bookmarks, nested collections, and media between Supabase and Chrome Bookmarks.",
   "permissions": [
@@ -18,7 +18,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Hub Sync",
+    "default_title": "Strato Sphere",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",

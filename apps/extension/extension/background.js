@@ -1,5 +1,5 @@
 /**
- * Hub Sync — Manifest V3 Background Service Worker (ES Module)
+ * Strato Sphere Manifest V3 Background Service Worker (ES Module)
  */
 
 import { createChromeStorageAdapter, STORAGE_KEYS } from './lib/storage.js';
@@ -9,9 +9,10 @@ import {
   runIncrementalSync,
   saveCurrentTab,
   importChromeBookmarks,
+  validateHttpUrl,
 } from './lib/sync-engine.js';
 
-const SYNC_ALARM_NAME = 'hub-sync-periodic';
+const SYNC_ALARM_NAME = 'strato-sphere-periodic';
 const CONTEXT_MENU_SAVE_IMAGE = 'save-image-to-hub';
 
 const storage = createChromeStorageAdapter(chrome.storage.local);
@@ -31,7 +32,7 @@ function registerContextMenus() {
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: CONTEXT_MENU_SAVE_IMAGE,
-      title: 'Save image to Hub',
+      title: 'Save image to Strato Sphere',
       contexts: ['image'],
     });
   });
@@ -108,12 +109,16 @@ chrome.bookmarks.onRemoved.addListener((id) => {
   handleLocalBookmarkMutation('removed', id);
 });
 
-// Context Menu: Save image to Hub (compress <= 1600px JPEG/WebP -> media bucket -> items table)
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== CONTEXT_MENU_SAVE_IMAGE || !info.srcUrl) return;
 
   try {
-    const imgResponse = await fetch(info.srcUrl);
+    const safeSrcUrl = validateHttpUrl(info.srcUrl);
+    if (!safeSrcUrl) {
+      throw new Error('Only http:// and https:// image URLs can be saved.');
+    }
+
+    const imgResponse = await fetch(safeSrcUrl);
     if (!imgResponse.ok) {
       throw new Error(`Could not download image (${imgResponse.status})`);
     }
@@ -123,7 +128,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       quality: 0.85,
     });
 
-    const urlTail = info.srcUrl.split(/[?#]/)[0].split('/').pop() || 'capture';
+    const urlTail = safeSrcUrl.split(/[?#]/)[0].split('/').pop() || 'capture';
     const baseName = urlTail.replace(/\.[^.]+$/, '') || 'capture';
     const filename = `${baseName}.${compressed.extension}`;
 
@@ -133,10 +138,11 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       contentType: compressed.contentType,
     });
 
+    const safePageUrl = validateHttpUrl(info.pageUrl) || safeSrcUrl;
     await supabaseApi.createItem({
       type: 'image',
       title: tab?.title ? `Image from ${tab.title}` : filename,
-      url: info.pageUrl || info.srcUrl,
+      url: safePageUrl,
       media_path: uploaded.path,
       media_url: uploaded.publicUrl,
       tags: ['context-menu'],

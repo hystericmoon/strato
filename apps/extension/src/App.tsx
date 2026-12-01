@@ -5,10 +5,10 @@ import { OptionsView } from './components/OptionsView';
 import { SyncLabView } from './components/SyncLabView';
 import { ExtensionFilesView } from './components/ExtensionFilesView';
 import {
-  simulatorRuntime,
+  hubRuntime,
   type ExtensionConfig,
   type RuntimeSnapshot,
-} from './lib/simulatorRuntime';
+} from './lib/hubRuntime';
 import { downloadExtensionZip } from './lib/extensionBundle';
 
 export default function App() {
@@ -17,13 +17,13 @@ export default function App() {
   const [downloadingZip, setDownloadingZip] = useState(false);
 
   const refreshSnapshot = useCallback(async () => {
-    const next = await simulatorRuntime.getSnapshot();
+    const next = await hubRuntime.getSnapshot();
     setSnapshot(next);
   }, []);
 
   useEffect(() => {
     refreshSnapshot();
-    const unsubscribe = simulatorRuntime.subscribe(() => {
+    const unsubscribe = hubRuntime.subscribe(() => {
       refreshSnapshot();
     });
     return unsubscribe;
@@ -42,12 +42,12 @@ export default function App() {
 
   async function handleToggleTheme() {
     const nextTheme = isDark ? 'light' : 'dark';
-    await simulatorRuntime.updateConfig({ theme: nextTheme });
+    await hubRuntime.updateConfig({ theme: nextTheme });
     await refreshSnapshot();
   }
 
   async function handleSaveConfig(partial: Partial<ExtensionConfig>) {
-    await simulatorRuntime.updateConfig(partial);
+    await hubRuntime.updateConfig(partial);
     await refreshSnapshot();
   }
 
@@ -63,13 +63,16 @@ export default function App() {
   if (!snapshot) {
     return (
       <div className="m3-surface flex min-h-screen items-center justify-center p-6 text-sm">
-        Loading Hub Sync workspace...
+        Loading Strato Sphere...
       </div>
     );
   }
 
   return (
     <div className="m3-surface min-h-screen">
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <TopBar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -77,7 +80,7 @@ export default function App() {
         downloadingZip={downloadingZip}
       />
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="focus:outline-none">
         {activeTab === 'popup' && (
           <PopupView
             snapshot={snapshot}
@@ -86,7 +89,7 @@ export default function App() {
             onOpenOptions={() => setActiveTab('options')}
             onSaveTab={async (payload) => {
               try {
-                const res = await simulatorRuntime.saveTab(payload);
+                const res = await hubRuntime.saveTab(payload);
                 await refreshSnapshot();
                 return res;
               } catch (err) {
@@ -97,12 +100,12 @@ export default function App() {
               }
             }}
             onSyncNow={async () => {
-              const res = await simulatorRuntime.syncNow();
+              const res = await hubRuntime.syncNow();
               await refreshSnapshot();
               return res;
             }}
             onImportChrome={async () => {
-              const res = await simulatorRuntime.importChromeBookmarks();
+              const res = await hubRuntime.importChromeBookmarks();
               await refreshSnapshot();
               return res;
             }}
@@ -115,20 +118,16 @@ export default function App() {
             isDark={isDark}
             onSaveConfig={handleSaveConfig}
             onSignIn={async (email, password) => {
-              await simulatorRuntime.signIn(email, password);
+              await hubRuntime.signIn(email, password);
               await refreshSnapshot();
             }}
             onSignOut={async () => {
-              await simulatorRuntime.signOut();
+              await hubRuntime.signOut();
               await refreshSnapshot();
             }}
             onRefreshJwt={async () => {
-              await simulatorRuntime.refreshJwt();
+              await hubRuntime.refreshJwt();
               await refreshSnapshot();
-            }}
-            onResetDemo={() => {
-              simulatorRuntime.resetDemo();
-              refreshSnapshot();
             }}
           />
         )}
@@ -136,9 +135,9 @@ export default function App() {
         {activeTab === 'sync-lab' && (
           <SyncLabView
             snapshot={snapshot}
-            onSaveContextImage={async (args) => {
+            onUploadImageFile={async (file, title) => {
               try {
-                const { uploadRecord } = await simulatorRuntime.saveImageViaContextMenu(args);
+                const { uploadRecord } = await hubRuntime.uploadImageFileToHub(file, title);
                 await refreshSnapshot();
                 return {
                   ok: true,
@@ -153,23 +152,55 @@ export default function App() {
               }
             }}
             onAddRemoteCollection={async (name, parentId) => {
-              await simulatorRuntime.addRemoteCollection(name, parentId);
-              await refreshSnapshot();
+              try {
+                await hubRuntime.addRemoteCollection(name, parentId);
+                await refreshSnapshot();
+                return { ok: true };
+              } catch (err) {
+                return {
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err),
+                };
+              }
             }}
             onAddRemoteLink={async (title, url, collectionId, tags) => {
-              await simulatorRuntime.addRemoteLinkItem(title, url, collectionId, tags);
-              await refreshSnapshot();
+              try {
+                await hubRuntime.addRemoteLinkItem(title, url, collectionId, tags);
+                await refreshSnapshot();
+                return { ok: true };
+              } catch (err) {
+                return {
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err),
+                };
+              }
             }}
             onToggleDeleteItem={async (itemId) => {
-              await simulatorRuntime.toggleSoftDeleteItem(itemId);
-              await refreshSnapshot();
+              try {
+                await hubRuntime.toggleSoftDeleteItem(itemId);
+                await refreshSnapshot();
+                return { ok: true };
+              } catch (err) {
+                return {
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err),
+                };
+              }
             }}
             onToggleDeleteCollection={async (colId) => {
-              await simulatorRuntime.toggleSoftDeleteCollection(colId);
-              await refreshSnapshot();
+              try {
+                await hubRuntime.toggleSoftDeleteCollection(colId);
+                await refreshSnapshot();
+                return { ok: true };
+              } catch (err) {
+                return {
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err),
+                };
+              }
             }}
             onSyncNow={async () => {
-              const res = await simulatorRuntime.syncNow();
+              const res = await hubRuntime.syncNow();
               await refreshSnapshot();
               return res;
             }}

@@ -6,10 +6,9 @@ import {
   Lock,
   LogOut,
   RefreshCw,
-  RotateCcw,
   Save,
 } from 'lucide-react';
-import type { ExtensionConfig, RuntimeSnapshot } from '../lib/simulatorRuntime';
+import type { ExtensionConfig, RuntimeSnapshot } from '../lib/hubRuntime';
 
 interface OptionsViewProps {
   snapshot: RuntimeSnapshot;
@@ -18,7 +17,6 @@ interface OptionsViewProps {
   onSignIn: (email: string, password: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onRefreshJwt: () => Promise<void>;
-  onResetDemo: () => void;
 }
 
 export function OptionsView({
@@ -28,16 +26,12 @@ export function OptionsView({
   onSignIn,
   onSignOut,
   onRefreshJwt,
-  onResetDemo,
 }: OptionsViewProps) {
-  const [connectionMode, setConnectionMode] = useState<'sandbox' | 'live'>(
-    snapshot.config.connectionMode
-  );
   const [syncInterval, setSyncInterval] = useState(String(snapshot.config.syncIntervalMinutes));
   const [rootFolderName, setRootFolderName] = useState(snapshot.config.rootFolderName);
   const [theme, setTheme] = useState<'light' | 'dark'>(isDark ? 'dark' : 'light');
 
-  const [email, setEmail] = useState(snapshot.session?.user?.email || 'alex.chen@studio.dev');
+  const [email, setEmail] = useState(snapshot.session?.user?.email || '');
   const [password, setPassword] = useState('');
 
   const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -48,12 +42,6 @@ export function OptionsView({
   useEffect(() => {
     setTheme(isDark ? 'dark' : 'light');
   }, [isDark]);
-
-  async function handleModeChange(mode: 'sandbox' | 'live') {
-    setConnectionMode(mode);
-    await onSaveConfig({ connectionMode: mode });
-    setBanner(null);
-  }
 
   async function handleSettingsSubmit(event: FormEvent) {
     event.preventDefault();
@@ -76,7 +64,6 @@ export function OptionsView({
     }
 
     await onSaveConfig({
-      connectionMode,
       syncIntervalMinutes: intervalNum,
       rootFolderName: trimmedRoot,
       theme,
@@ -84,7 +71,7 @@ export function OptionsView({
 
     setBanner({
       kind: 'success',
-      text: `Saved settings to chrome.storage.local. Periodic sync scheduled every ${intervalNum} min under "${trimmedRoot}".`,
+      text: `Saved settings. Periodic sync scheduled every ${intervalNum} min under "${trimmedRoot}".`,
     });
   }
 
@@ -97,12 +84,11 @@ export function OptionsView({
     setAuthBusy(true);
     setBanner(null);
     try {
-      await onSaveConfig({ connectionMode });
       await onSignIn(email.trim(), password);
       setPassword('');
       setBanner({
         kind: 'success',
-        text: `Authenticated ${email.trim()}. Access JWT and refresh_token stored in chrome.storage.local.`,
+        text: `Signed in as ${email.trim()}. Access JWT and refresh_token stored locally.`,
       });
     } catch (err) {
       setBanner({
@@ -137,7 +123,7 @@ export function OptionsView({
     await onSignOut();
     setBanner({
       kind: 'success',
-      text: 'Cleared Supabase session tokens from chrome.storage.local.',
+      text: 'Cleared Supabase session tokens from local storage.',
     });
   }
 
@@ -150,48 +136,16 @@ export function OptionsView({
     : 'None';
 
   return (
-    <div className="mx-auto max-w-3xl px-6 py-8">
-      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Extension Options</h1>
-          <p
-            className="mt-1 text-sm"
-            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-          >
-            Supabase credentials are permanently baked from AI Studio Project Secrets. Configure
-            your sync schedule and RLS session below.
-          </p>
-        </div>
-
-        <div
-          className="inline-flex shrink-0 items-center gap-1 self-start rounded-full p-1 sm:self-center"
-          style={{ backgroundColor: 'var(--md-sys-color-surface-container-high)' }}
-          role="group"
-          aria-label="Backend mode"
+    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight">Extension Options</h1>
+        <p
+          className="mt-1 text-sm"
+          style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
         >
-          {(['sandbox', 'live'] as const).map((mode) => {
-            const active = connectionMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleModeChange(mode)}
-                className="rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors"
-                style={{
-                  backgroundColor: active
-                    ? 'var(--md-sys-color-surface-container-lowest)'
-                    : 'transparent',
-                  color: active
-                    ? 'var(--md-sys-color-on-surface)'
-                    : 'var(--md-sys-color-on-surface-variant)',
-                }}
-              >
-                {mode === 'sandbox' ? 'Local Sandbox' : 'Live Supabase'}
-              </button>
-            );
-          })}
-        </div>
+          Connected directly to your baked Supabase project. Configure sync schedule and sign in for
+          Row Level Security (RLS) access.
+        </p>
       </div>
 
       {banner && (
@@ -267,11 +221,11 @@ export function OptionsView({
                   className="text-xs leading-relaxed"
                   style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                 >
-                  Open this project&apos;s <strong className="font-semibold">Settings → Secrets</strong>{' '}
+                  Open this project&apos;s <strong className="font-semibold">Settings &gt; Secrets</strong>{' '}
                   panel in AI Studio and add{' '}
                   <code className="font-mono">SUPABASE_URL</code> and{' '}
                   <code className="font-mono">SUPABASE_ANON_KEY</code>. They will be permanently
-                  baked into both this live app and every exported Chrome Extension ZIP (inside{' '}
+                  baked into both this app and every exported Chrome Extension ZIP (inside{' '}
                   <code className="font-mono">lib/env.js</code>).
                 </p>
               </div>
@@ -312,7 +266,7 @@ export function OptionsView({
                   type="text"
                   value={rootFolderName}
                   onChange={(e) => setRootFolderName(e.target.value)}
-                  placeholder="Hub Sync"
+                  placeholder="Strato Sphere"
                   className="m3-pill-input h-11 w-full px-4 text-sm"
                 />
               </div>
@@ -342,22 +296,13 @@ export function OptionsView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="pt-2">
               <button
                 type="submit"
-                className="m3-btn-filled inline-flex h-10 items-center gap-2 px-5 text-sm font-semibold"
+                className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold sm:h-10 sm:min-h-0"
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
                 <span>Save Settings</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onResetDemo}
-                className="m3-btn-outlined inline-flex h-10 items-center gap-2 px-4 text-xs font-semibold"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset Sandbox Data</span>
               </button>
             </div>
           </form>
@@ -385,12 +330,12 @@ export function OptionsView({
                   user_id: {snapshot.session.user.id} · JWT expires {expiryText}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleRefreshToken}
                   disabled={authBusy}
-                  className="m3-btn-tonal inline-flex h-9 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                  className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-9 sm:min-h-0"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Refresh JWT</span>
@@ -399,7 +344,7 @@ export function OptionsView({
                   type="button"
                   onClick={handleSignOutClick}
                   disabled={authBusy}
-                  className="m3-btn-outlined inline-flex h-9 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                  className="m3-btn-outlined inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-9 sm:min-h-0"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Sign Out</span>
@@ -411,7 +356,8 @@ export function OptionsView({
               className="mb-4 text-sm"
               style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
             >
-              No active user session. Sign in below to obtain an RLS access token and refresh token.
+              No active user session. Sign in below with your Supabase account to obtain an RLS
+              access token and refresh token.
             </p>
           )}
 
@@ -456,7 +402,7 @@ export function OptionsView({
             <button
               type="submit"
               disabled={authBusy}
-              className="m3-btn-filled inline-flex h-10 items-center gap-2 px-5 text-sm font-semibold disabled:opacity-60"
+              className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold disabled:opacity-60 sm:h-10 sm:min-h-0"
             >
               <KeyRound className="h-4 w-4" aria-hidden="true" />
               <span>{authBusy ? 'Signing in...' : 'Sign In to Supabase'}</span>

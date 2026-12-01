@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Material Design 3 — Light Tonal Palette (Cobalt-Indigo Seed #3659A8) */
+  color-scheme: light;
   --md-sys-color-primary: #3659a8;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: #d9e2ff;
@@ -46,7 +46,7 @@
 }
 
 .dark {
-  /* Material Design 3 — Dark Tonal Palette */
+  color-scheme: dark;
   --md-sys-color-primary: #b0c6ff;
   --md-sys-color-on-primary: #002d6e;
   --md-sys-color-primary-container: #1b418e;
@@ -114,6 +114,48 @@
   .font-mono {
     font-family: var(--font-mono);
   }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="file"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 50;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.skip-link:focus {
+  top: 12px;
 }
 
 .m3-surface {
@@ -139,7 +181,7 @@
 .m3-pill-input {
   background-color: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: 9999px;
   transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -148,13 +190,13 @@
 
 .m3-pill-input::placeholder {
   color: var(--md-sys-color-on-surface-variant);
-  opacity: 0.78;
+  opacity: 1;
 }
 
-.m3-pill-input:focus {
-  outline: none;
+.m3-pill-input:focus-visible {
   border-color: var(--md-sys-color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
 }
 
 .m3-btn-filled {

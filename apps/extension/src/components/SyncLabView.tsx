@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type MouseEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,67 +8,44 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import type { RuntimeSnapshot } from '../lib/simulatorRuntime';
-
-const SAMPLE_IMAGES = [
-  {
-    id: 'img-arch',
-    title: 'Concrete Reading Room Reference',
-    filename: 'concrete-reading-room.jpg',
-    pageUrl: 'https://archjournal.example/modern-libraries',
-    src: '/src/assets/images/sample_architecture_ref_1796043952673.jpg',
-    alt: 'Minimalist modern architectural library interior with warm concrete curves and daylight windows',
-  },
-  {
-    id: 'img-swatch',
-    title: 'Tonal Indigo & Stone Palette Specimen',
-    filename: 'tonal-swatch-specimen.jpg',
-    pageUrl: 'https://designspec.example/m3-palettes',
-    src: '/src/assets/images/sample_design_specimen_1796043953687.jpg',
-    alt: 'Overhead flatlay of indigo, sage, and stone color swatch cards beside an aluminum ruler',
-  },
-];
+import type { RuntimeSnapshot } from '../lib/hubRuntime';
 
 interface SyncLabViewProps {
   snapshot: RuntimeSnapshot;
-  onSaveContextImage: (args: {
-    sourceUrl: string;
-    filename: string;
-    pageUrl: string;
-    title: string;
-  }) => Promise<{ ok: boolean; path?: string; dimensions?: string; error?: string }>;
-  onAddRemoteCollection: (name: string, parentId: string | null) => Promise<void>;
+  onUploadImageFile: (
+    file: File,
+    title?: string
+  ) => Promise<{ ok: boolean; path?: string; dimensions?: string; error?: string }>;
+  onAddRemoteCollection: (name: string, parentId: string | null) => Promise<{ ok: boolean; error?: string }>;
   onAddRemoteLink: (
     title: string,
     url: string,
     collectionId: string | null,
     tags: string[]
-  ) => Promise<void>;
-  onToggleDeleteItem: (itemId: string) => Promise<void>;
-  onToggleDeleteCollection: (collectionId: string) => Promise<void>;
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onToggleDeleteItem: (itemId: string) => Promise<{ ok: boolean; error?: string }>;
+  onToggleDeleteCollection: (collectionId: string) => Promise<{ ok: boolean; error?: string }>;
   onSyncNow: () => Promise<{ ok: boolean; summary?: any; error?: string }>;
 }
 
 export function SyncLabView({
   snapshot,
-  onSaveContextImage,
+  onUploadImageFile,
   onAddRemoteCollection,
   onAddRemoteLink,
   onToggleDeleteItem,
   onToggleDeleteCollection,
   onSyncNow,
 }: SyncLabViewProps) {
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    sample: (typeof SAMPLE_IMAGES)[number];
-  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [imageTitle, setImageTitle] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [imgStatus, setImgStatus] = useState<{ kind: 'success' | 'error'; text: string } | null>(
     null
   );
-  const [compressingId, setCompressingId] = useState<string | null>(null);
-  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const [uploading, setUploading] = useState(false);
 
   const [newColName, setNewColName] = useState('');
   const [newColParent, setNewColParent] = useState<string>('');
@@ -84,18 +61,36 @@ export function SyncLabView({
   const linkItems = snapshot.items.filter((i) => i.type === 'link');
   const imageItems = snapshot.items.filter((i) => i.type === 'image');
 
-  async function triggerImageSave(sample: (typeof SAMPLE_IMAGES)[number]) {
-    setContextMenu(null);
-    setCompressingId(sample.id);
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] || null;
+    setSelectedFile(file);
+    if (file && !imageTitle) {
+      setImageTitle(file.name.replace(/\.[^.]+$/, ''));
+    }
     setImgStatus(null);
-    const res = await onSaveContextImage({
-      sourceUrl: sample.src,
-      filename: sample.filename,
-      pageUrl: sample.pageUrl,
-      title: sample.title,
-    });
-    setCompressingId(null);
+  }
+
+  async function handleImageUploadSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedFile) {
+      setImgStatus({ kind: 'error', text: 'Select an image file to compress and upload.' });
+      return;
+    }
+
+    if (!selectedFile.type.startsWith('image/')) {
+      setImgStatus({ kind: 'error', text: 'Select a valid image file (PNG, JPG, WebP, or GIF).' });
+      return;
+    }
+
+    setUploading(true);
+    setImgStatus(null);
+    const res = await onUploadImageFile(selectedFile, imageTitle);
+    setUploading(false);
+
     if (res.ok) {
+      setSelectedFile(null);
+      setImageTitle('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setImgStatus({
         kind: 'success',
         text: `Compressed (${res.dimensions}) and uploaded to media/${res.path}`,
@@ -105,41 +100,60 @@ export function SyncLabView({
     }
   }
 
-  function handleContextMenu(
-    event: MouseEvent<HTMLDivElement>,
-    sample: (typeof SAMPLE_IMAGES)[number]
-  ) {
-    event.preventDefault();
-    setContextMenu({ x: event.clientX, y: event.clientY, sample });
-  }
-
   async function handleCreateCollection(event: FormEvent) {
     event.preventDefault();
-    if (!newColName.trim()) return;
-    await onAddRemoteCollection(newColName.trim(), newColParent || null);
-    setNewColName('');
-    setNewColParent('');
-    setSyncStatus({
-      kind: 'success',
-      text: 'Added remote collection in Supabase. Click "Run Incremental Sync" to mirror to Chrome.',
-    });
+    if (!newColName.trim()) {
+      setSyncStatus({ kind: 'error', text: 'Enter a collection name first.' });
+      return;
+    }
+    setSyncStatus(null);
+    const res = await onAddRemoteCollection(newColName.trim(), newColParent || null);
+    if (res.ok) {
+      setNewColName('');
+      setNewColParent('');
+      setSyncStatus({
+        kind: 'success',
+        text: 'Created collection in Supabase. Run Incremental Sync to mirror it into Chrome Bookmarks.',
+      });
+    } else {
+      setSyncStatus({ kind: 'error', text: res.error || 'Could not create collection.' });
+    }
   }
 
   async function handleCreateLink(event: FormEvent) {
     event.preventDefault();
-    if (!newLinkTitle.trim() || !newLinkUrl.trim()) return;
-    await onAddRemoteLink(
+    if (!newLinkTitle.trim() || !newLinkUrl.trim()) {
+      setSyncStatus({ kind: 'error', text: 'Enter both a link title and URL.' });
+      return;
+    }
+    try {
+      const parsed = new URL(newLinkUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        setSyncStatus({ kind: 'error', text: 'Enter a valid URL starting with https:// or http://.' });
+        return;
+      }
+    } catch {
+      setSyncStatus({ kind: 'error', text: 'Enter a valid URL starting with https:// or http://.' });
+      return;
+    }
+
+    setSyncStatus(null);
+    const res = await onAddRemoteLink(
       newLinkTitle.trim(),
       newLinkUrl.trim(),
       newLinkCol || null,
-      ['remote']
+      []
     );
-    setNewLinkTitle('');
-    setNewLinkUrl('');
-    setSyncStatus({
-      kind: 'success',
-      text: 'Added remote link item in Supabase. Click "Run Incremental Sync" to create Chrome bookmark.',
-    });
+    if (res.ok) {
+      setNewLinkTitle('');
+      setNewLinkUrl('');
+      setSyncStatus({
+        kind: 'success',
+        text: 'Created link item in Supabase. Run Incremental Sync to add it to Chrome Bookmarks.',
+      });
+    } else {
+      setSyncStatus({ kind: 'error', text: res.error || 'Could not create link.' });
+    }
   }
 
   async function handleRunSync() {
@@ -158,73 +172,59 @@ export function SyncLabView({
     }
   }
 
-  return (
-    <div
-      className="mx-auto max-w-6xl space-y-8 px-6 py-8"
-      onClick={() => contextMenu && setContextMenu(null)}
-    >
-      {/* Floating Context Menu when right-clicking a sample image */}
-      {contextMenu && (
-        <div
-          role="menu"
-          className="fixed z-50 w-56 rounded-2xl border p-1.5 shadow-lg"
-          style={{
-            top: contextMenu.y,
-            left: contextMenu.x,
-            backgroundColor: 'var(--md-sys-color-surface-container-high)',
-            borderColor: 'var(--md-sys-color-outline-variant)',
-          }}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => triggerImageSave(contextMenu.sample)}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors hover:opacity-85"
-            style={{
-              backgroundColor: 'var(--md-sys-color-secondary-container)',
-              color: 'var(--md-sys-color-on-secondary-container)',
-            }}
-          >
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-            <span>Save image to Hub</span>
-          </button>
-        </div>
-      )}
+  async function handleToggleCol(id: string) {
+    const res = await onToggleDeleteCollection(id);
+    if (!res.ok) {
+      setSyncStatus({ kind: 'error', text: res.error || 'Failed to update collection.' });
+    }
+  }
 
+  async function handleToggleItem(id: string) {
+    const res = await onToggleDeleteItem(id);
+    if (!res.ok) {
+      setSyncStatus({ kind: 'error', text: res.error || 'Failed to update item.' });
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Context Menu &amp; Incremental Sync Lab</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Media Upload &amp; Supabase Sync</h1>
         <p
           className="mt-1 text-sm"
           style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
         >
-          Exercise right-click image compression uploads to the <code className="font-mono text-xs">media</code> bucket and remote Supabase mutations with{' '}
-          <code className="font-mono text-xs">deleted_at</code> cleanup.
+          Compress and upload images to your Supabase{' '}
+          <code className="font-mono text-xs">media</code> bucket and manage live{' '}
+          <code className="font-mono text-xs">collections</code> and{' '}
+          <code className="font-mono text-xs">items</code> rows.
         </p>
       </div>
 
-      {/* Section 1: Context Menu Image Upload (<= 1600px JPEG/WebP) */}
+      {/* Section 1: Real Image Compression & Upload (<= 1600px JPEG/WebP) */}
       <section
-        aria-label="Context Menu Image Save Simulator"
+        aria-label="Media Bucket Image Uploader"
         className="m3-surface-low rounded-[28px] border p-6"
         style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
       >
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold">Right-Click Context Menu: Save image to Hub</h2>
+            <h2 className="text-base font-bold">Upload Image to Supabase Media Bucket</h2>
             <p
               className="text-xs"
               style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
             >
-              Right-click an image (or use the action button) to compress to max 1600px WebP/JPEG,
-              upload to <code className="font-mono">media/${'{user_id}'}/${'{timestamp}'}-filename</code>, and insert a{' '}
-              <code className="font-mono">type = &apos;image&apos;</code> row.
+              Compresses images to max 1600px WebP/JPEG, uploads to{' '}
+              <code className="font-mono">media/${'{user_id}'}/${'{timestamp}'}-filename</code>, and
+              inserts a <code className="font-mono">type = &apos;image&apos;</code> row into{' '}
+              <code className="font-mono">items</code>.
             </p>
           </div>
           <span
             className="font-mono text-xs tabular-nums"
             style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
           >
-            {imageItems.length} uploaded media items
+            {imageItems.length} media items
           </span>
         </div>
 
@@ -252,61 +252,66 @@ export function SyncLabView({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {SAMPLE_IMAGES.map((sample) => (
-            <div
-              key={sample.id}
-              onContextMenu={(e) => handleContextMenu(e, sample)}
-              className="overflow-hidden rounded-2xl border"
-              style={{
-                backgroundColor: 'var(--md-sys-color-surface)',
-                borderColor: 'var(--md-sys-color-outline-variant)',
-              }}
+        <form
+          onSubmit={handleImageUploadSubmit}
+          noValidate
+          className="grid grid-cols-1 items-end gap-4 rounded-2xl p-4 md:grid-cols-[1fr_1fr_auto]"
+          style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
+        >
+          <div>
+            <label
+              htmlFor="media-file-input"
+              className="mb-1.5 block text-xs font-semibold"
+              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
             >
-              <div className="aspect-[16/10] w-full overflow-hidden">
-                {brokenImages[sample.id] ? (
-                  <div
-                    className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center"
-                    style={{ backgroundColor: 'var(--md-sys-color-surface-container-high)' }}
-                  >
-                    <ImagePlus className="h-6 w-6" aria-hidden="true" />
-                    <span className="text-sm font-medium">{sample.title}</span>
-                  </div>
-                ) : (
-                  <img
-                    src={sample.src}
-                    alt={sample.alt}
-                    referrerPolicy="no-referrer"
-                    onError={() => setBrokenImages((prev) => ({ ...prev, [sample.id]: true }))}
-                    className="h-full w-full object-cover"
-                  />
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold">{sample.title}</div>
-                  <div
-                    className="truncate font-mono text-xs"
-                    style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                  >
-                    {sample.filename}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => triggerImageSave(sample)}
-                  disabled={compressingId !== null}
-                  className="m3-btn-tonal inline-flex h-9 shrink-0 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
-                >
-                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {compressingId === sample.id ? 'Compressing...' : 'Save image to Hub'}
-                  </span>
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+              Image File (PNG, JPG, WebP)
+            </label>
+            <input
+              ref={fileInputRef}
+              id="media-file-input"
+              type="file"
+              accept="image/*"
+              onChange={handleFileChange}
+              className="m3-pill-input block h-10 w-full cursor-pointer px-3.5 py-2 text-xs file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-semibold"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="media-title-input"
+              className="mb-1.5 block text-xs font-semibold"
+              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+            >
+              Item Title (optional)
+            </label>
+            <input
+              id="media-title-input"
+              type="text"
+              value={imageTitle}
+              onChange={(e) => setImageTitle(e.target.value)}
+              placeholder="Reference caption"
+              className="m3-pill-input h-10 w-full px-4 text-xs"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={uploading}
+            className="m3-btn-tonal inline-flex min-h-11 items-center justify-center gap-2 px-5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
+          >
+            {uploading ? (
+              <>
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Compressing &amp; Uploading...</span>
+              </>
+            ) : (
+              <>
+                <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Compress &amp; Upload to Strato Sphere</span>
+              </>
+            )}
+          </button>
+        </form>
 
         {/* Uploaded Media Log */}
         {snapshot.mediaUploads.length > 0 && (
@@ -334,7 +339,7 @@ export function SyncLabView({
                   <tr key={upload.path}>
                     <td className="py-2 pr-4">{upload.path}</td>
                     <td className="py-2 pr-4">
-                      {upload.originalWidth}×{upload.originalHeight} → {upload.width}×{upload.height}
+                      {upload.originalWidth}x{upload.originalHeight} to {upload.width}x{upload.height}
                     </td>
                     <td className="py-2 pr-4">{upload.contentType}</td>
                     <td className="py-2 text-right">{(upload.bytes / 1024).toFixed(1)} KB</td>
@@ -346,29 +351,29 @@ export function SyncLabView({
         )}
       </section>
 
-      {/* Section 2: Remote Supabase Table Simulator & Soft-Delete */}
+      {/* Section 2: Live Supabase Tables & Incremental Sync */}
       <section
-        aria-label="Remote Supabase Tables"
+        aria-label="Supabase Collections and Items"
         className="m3-surface-low rounded-[28px] border p-6"
         style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
       >
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-bold">Remote Supabase Tables &amp; Incremental Sync</h2>
+            <h2 className="text-base font-bold">Supabase Tables &amp; Incremental Sync</h2>
             <p
               className="text-xs"
               style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
             >
-              Mutate remote <code className="font-mono">collections</code> or{' '}
-              <code className="font-mono">items</code> (including soft-delete{' '}
-              <code className="font-mono">deleted_at</code>), then run incremental sync.
+              Create or soft-delete rows in your live Supabase{' '}
+              <code className="font-mono">collections</code> and{' '}
+              <code className="font-mono">items</code> tables, then run incremental sync.
             </p>
           </div>
           <button
             type="button"
             onClick={handleRunSync}
             disabled={syncing}
-            className="m3-btn-filled inline-flex h-10 items-center gap-2 px-5 text-sm font-semibold whitespace-nowrap disabled:opacity-60"
+            className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
           >
             <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>{syncing ? 'Syncing...' : 'Run Incremental Sync'}</span>
@@ -399,14 +404,13 @@ export function SyncLabView({
           </div>
         )}
 
-        {/* Quick Remote Add Forms */}
+        {/* Quick Add Forms */}
         <div className="mb-6 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
           <form
             onSubmit={handleCreateCollection}
+            noValidate
             className="flex flex-col justify-between gap-3 rounded-2xl p-4"
-            style={{
-              backgroundColor: 'var(--md-sys-color-surface)',
-            }}
+            style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -415,15 +419,15 @@ export function SyncLabView({
                   className="mb-1 block text-xs font-semibold"
                   style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                 >
-                  New Remote Collection
+                  New Collection
                 </label>
                 <input
                   id="remote-col-name"
                   type="text"
                   value={newColName}
                   onChange={(e) => setNewColName(e.target.value)}
-                  placeholder="e.g. Architecture"
-                  className="m3-pill-input h-9 w-full px-3.5 text-xs"
+                  placeholder="Collection name"
+                  className="m3-pill-input h-10 w-full px-3.5 text-xs sm:h-9"
                   required
                 />
               </div>
@@ -439,7 +443,7 @@ export function SyncLabView({
                   id="remote-col-parent"
                   value={newColParent}
                   onChange={(e) => setNewColParent(e.target.value)}
-                  className="m3-pill-input h-9 w-full px-3 text-xs"
+                  className="m3-pill-input h-10 w-full px-3 text-xs sm:h-9"
                 >
                   <option value="">Root ({snapshot.config.rootFolderName})</option>
                   {activeCollections.map((c) => (
@@ -453,20 +457,19 @@ export function SyncLabView({
             <div>
               <button
                 type="submit"
-                className="m3-btn-tonal inline-flex h-9 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
+                className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0"
               >
                 <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add Folder</span>
+                <span>Add Collection</span>
               </button>
             </div>
           </form>
 
           <form
             onSubmit={handleCreateLink}
+            noValidate
             className="flex flex-col justify-between gap-3 rounded-2xl p-4"
-            style={{
-              backgroundColor: 'var(--md-sys-color-surface)',
-            }}
+            style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
@@ -475,7 +478,7 @@ export function SyncLabView({
                   className="mb-1 block text-xs font-semibold"
                   style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                 >
-                  New Remote Link
+                  New Link
                 </label>
                 <input
                   id="remote-link-title"
@@ -483,7 +486,7 @@ export function SyncLabView({
                   value={newLinkTitle}
                   onChange={(e) => setNewLinkTitle(e.target.value)}
                   placeholder="Title"
-                  className="m3-pill-input h-9 w-full px-3.5 text-xs"
+                  className="m3-pill-input h-10 w-full px-3.5 text-xs sm:h-9"
                   required
                 />
               </div>
@@ -500,8 +503,8 @@ export function SyncLabView({
                   type="url"
                   value={newLinkUrl}
                   onChange={(e) => setNewLinkUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="m3-pill-input h-9 w-full px-3.5 font-mono text-xs"
+                  placeholder="https://example.com"
+                  className="m3-pill-input h-10 w-full px-3.5 font-mono text-xs sm:h-9"
                   required
                 />
               </div>
@@ -517,7 +520,7 @@ export function SyncLabView({
                   id="remote-link-col"
                   value={newLinkCol}
                   onChange={(e) => setNewLinkCol(e.target.value)}
-                  className="m3-pill-input h-9 w-full px-3 text-xs"
+                  className="m3-pill-input h-10 w-full px-3 text-xs sm:h-9"
                 >
                   <option value="">Unsorted</option>
                   {activeCollections.map((c) => (
@@ -531,7 +534,7 @@ export function SyncLabView({
             <div>
               <button
                 type="submit"
-                className="m3-btn-tonal inline-flex h-9 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap"
+                className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Link</span>
@@ -565,53 +568,65 @@ export function SyncLabView({
                   className="divide-y"
                   style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
                 >
-                  {snapshot.collections.map((col) => (
-                    <tr key={col.id} className={col.deleted_at ? 'opacity-60' : ''}>
-                      <td className="py-2 pr-3 font-medium">
-                        {col.name}
-                        {col.parent_id ? (
-                          <span
-                            className="ml-1.5 font-mono text-[11px]"
-                            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                          >
-                            / child
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="py-2 pr-3 font-mono text-[11px]">
-                        {col.deleted_at ? 'deleted_at set' : 'active'}
-                      </td>
-                      <td className="py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onToggleDeleteCollection(col.id)}
-                          aria-label={
-                            col.deleted_at
-                              ? `Restore collection ${col.name}`
-                              : `Soft delete collection ${col.name}`
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
-                          style={{
-                            color: col.deleted_at
-                              ? 'var(--md-sys-color-primary)'
-                              : 'var(--md-sys-color-error)',
-                          }}
-                        >
-                          {col.deleted_at ? (
-                            <>
-                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                              <span>Restore</span>
-                            </>
-                          ) : (
-                            <>
-                              <Trash2 className="h-3 w-3" aria-hidden="true" />
-                              <span>Soft Delete</span>
-                            </>
-                          )}
-                        </button>
+                  {snapshot.collections.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={3}
+                        className="py-6 text-center"
+                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                      >
+                        No collections loaded yet. Sign in via Options and run Sync Now.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    snapshot.collections.map((col) => (
+                      <tr key={col.id} className={col.deleted_at ? 'opacity-60' : ''}>
+                        <td className="py-2 pr-3 font-medium">
+                          {col.name}
+                          {col.parent_id ? (
+                            <span
+                              className="ml-1.5 font-mono text-[11px]"
+                              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                            >
+                              / child
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-[11px]">
+                          {col.deleted_at ? 'deleted_at set' : 'active'}
+                        </td>
+                        <td className="py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCol(col.id)}
+                            aria-label={
+                              col.deleted_at
+                                ? `Restore collection ${col.name}`
+                                : `Soft delete collection ${col.name}`
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                            style={{
+                              color: col.deleted_at
+                                ? 'var(--md-sys-color-primary)'
+                                : 'var(--md-sys-color-error)',
+                            }}
+                          >
+                            {col.deleted_at ? (
+                              <>
+                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                <span>Restore</span>
+                              </>
+                            ) : (
+                              <>
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                <span>Soft Delete</span>
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -640,45 +655,57 @@ export function SyncLabView({
                   className="divide-y"
                   style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
                 >
-                  {linkItems.map((item) => (
-                    <tr key={item.id} className={item.deleted_at ? 'opacity-60' : ''}>
-                      <td className="max-w-[200px] truncate py-2 pr-3 font-medium">
-                        {item.title}
-                      </td>
-                      <td className="py-2 pr-3 font-mono text-[11px]">
-                        {item.deleted_at ? 'deleted_at set' : 'active'}
-                      </td>
-                      <td className="py-2 text-right">
-                        <button
-                          type="button"
-                          onClick={() => onToggleDeleteItem(item.id)}
-                          aria-label={
-                            item.deleted_at
-                              ? `Restore item ${item.title}`
-                              : `Soft delete item ${item.title}`
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
-                          style={{
-                            color: item.deleted_at
-                              ? 'var(--md-sys-color-primary)'
-                              : 'var(--md-sys-color-error)',
-                          }}
-                        >
-                          {item.deleted_at ? (
-                            <>
-                              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                              <span>Restore</span>
-                            </>
-                          ) : (
-                            <>
-                              <Trash2 className="h-3 w-3" aria-hidden="true" />
-                              <span>Soft Delete</span>
-                            </>
-                          )}
-                        </button>
+                  {linkItems.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={3}
+                        className="py-6 text-center"
+                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                      >
+                        No synced link items yet. Save a bookmark or run Sync Now after signing in.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    linkItems.map((item) => (
+                      <tr key={item.id} className={item.deleted_at ? 'opacity-60' : ''}>
+                        <td className="max-w-[200px] truncate py-2 pr-3 font-medium">
+                          {item.title}
+                        </td>
+                        <td className="py-2 pr-3 font-mono text-[11px]">
+                          {item.deleted_at ? 'deleted_at set' : 'active'}
+                        </td>
+                        <td className="py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleItem(item.id)}
+                            aria-label={
+                              item.deleted_at
+                                ? `Restore item ${item.title}`
+                                : `Soft delete item ${item.title}`
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                            style={{
+                              color: item.deleted_at
+                                ? 'var(--md-sys-color-primary)'
+                                : 'var(--md-sys-color-error)',
+                            }}
+                          >
+                            {item.deleted_at ? (
+                              <>
+                                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                                <span>Restore</span>
+                              </>
+                            ) : (
+                              <>
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                <span>Soft Delete</span>
+                              </>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

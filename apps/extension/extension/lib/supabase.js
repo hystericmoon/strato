@@ -180,6 +180,17 @@ export function createSupabaseClient(storage, fetchImpl = fetch) {
     return authedRequest(`/rest/v1/items?${params.toString()}`, { method: 'GET' });
   }
 
+  async function fetchAllItems() {
+    const params = new URLSearchParams({
+      select: '*',
+      order: 'updated_at.desc',
+    });
+    return authedRequest(`/rest/v1/items?${params.toString()}`, { method: 'GET' });
+  }
+
+  /**
+   * @param {{ name: string, parent_id?: string | null }} params
+   */
   async function createCollection({ name, parent_id = null }) {
     const { session } = await getValidSession(false);
     const rows = await authedRequest('/rest/v1/collections', {
@@ -197,6 +208,18 @@ export function createSupabaseClient(storage, fetchImpl = fetch) {
     return Array.isArray(rows) ? rows[0] : rows;
   }
 
+  async function updateCollection(id, patch) {
+    const rows = await authedRequest(`/rest/v1/collections?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify(patch),
+    });
+    return Array.isArray(rows) ? rows[0] : rows;
+  }
+
   async function createItem(payload) {
     const { session } = await getValidSession(false);
     const rows = await authedRequest('/rest/v1/items', {
@@ -209,6 +232,18 @@ export function createSupabaseClient(storage, fetchImpl = fetch) {
         user_id: session.user.id,
         ...payload,
       }),
+    });
+    return Array.isArray(rows) ? rows[0] : rows;
+  }
+
+  async function updateItem(id, patch) {
+    const rows = await authedRequest(`/rest/v1/items?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify(patch),
     });
     return Array.isArray(rows) ? rows[0] : rows;
   }
@@ -237,8 +272,11 @@ export function createSupabaseClient(storage, fetchImpl = fetch) {
     getValidSession,
     fetchCollections,
     fetchLinkItems,
+    fetchAllItems,
     createCollection,
+    updateCollection,
     createItem,
+    updateItem,
     uploadMedia,
   };
 }

@@ -13,12 +13,13 @@ import {
   saveCurrentTab,
   importChromeBookmarks,
   parseTagsInput,
+  validateHttpUrl,
 } from '../../extension/lib/sync-engine.js';
 import {
   createInMemoryChromeStorageArea,
   createInMemoryBookmarksApi,
   type ChromeBookmarkNode,
-} from './simulatorRuntime';
+} from './hubRuntime';
 import { buildZipArchive } from './zipBuilder';
 import { resolveBakedSupabaseEnv, renderBakedEnvModule } from './bakedEnv';
 
@@ -64,7 +65,7 @@ test('incremental sync creates nested folders, updates bookmarks, removes delete
   await storage.setConfig({
     supabaseUrl: 'https://test.supabase.co',
     supabaseAnonKey: 'anon-key',
-    rootFolderName: 'Hub Sync',
+    rootFolderName: 'Strato Sphere',
     syncIntervalMinutes: 10,
   });
 
@@ -118,7 +119,7 @@ test('incremental sync creates nested folders, updates bookmarks, removes delete
     },
   };
 
-  // Run 1: Initial sync creates Hub Sync -> Engineering -> MV3 -> Service Workers
+  // Run 1: Initial sync creates Strato Sphere -> Engineering -> MV3 -> Service Workers
   const res1 = await runIncrementalSync({
     storage,
     bookmarksApi,
@@ -177,7 +178,7 @@ test('incremental sync creates nested folders, updates bookmarks, removes delete
   assert.equal(saved.ok, true);
   assert.deepEqual(parseTagsInput('m3, design, m3'), ['m3', 'design']);
 
-  // Run 4: Import existing Chrome bookmarks (ignores managed Hub Sync folder)
+  // Run 4: Import existing Chrome bookmarks (ignores managed Strato Sphere folder)
   const imported = await importChromeBookmarks({
     storage,
     bookmarksApi,
@@ -269,3 +270,30 @@ test('baked Supabase env ignores placeholders and parses valid HTTPS project cre
   assert.ok(moduleSource.includes('export const BAKED_SUPABASE_URL = "https://xyzabc.supabase.co";'));
   assert.ok(moduleSource.includes('export const BAKED_SUPABASE_ANON_KEY = "eyJhbGci'));
 });
+
+test('URL validation allows http/https and rejects javascript:, data:, and malformed URLs', async () => {
+  assert.equal(validateHttpUrl('https://m3.material.io/styles'), 'https://m3.material.io/styles');
+  assert.equal(validateHttpUrl('http://localhost:3000'), 'http://localhost:3000/');
+  assert.equal(validateHttpUrl('javascript:alert(1)'), null);
+  assert.equal(validateHttpUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(validateHttpUrl('file:///etc/passwd'), null);
+  assert.equal(validateHttpUrl('not a url'), null);
+
+  const backingMap: Record<string, unknown> = {};
+  const storage = createChromeStorageAdapter(createInMemoryChromeStorageArea(backingMap));
+  const bookmarksApi = createInMemoryBookmarksApi(
+    { '0': { id: '0', title: 'Root' }, '1': { id: '1', parentId: '0', title: 'Bookmarks Bar' } },
+    () => '999'
+  );
+  await assert.rejects(
+    () =>
+      saveCurrentTab({
+        storage,
+        bookmarksApi,
+        supabaseApi: { createItem: async () => ({ id: 'never' }) },
+        payload: { title: 'Bad Link', url: 'javascript:alert(1)', collection_id: null, tags: '' },
+      }),
+    /valid http:\/\/ or https:\/\//i
+  );
+});
+

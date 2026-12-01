@@ -28,7 +28,7 @@ export function ExtensionFilesView({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-6 py-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Manifest V3 Extension Package</h1>
@@ -37,7 +37,7 @@ export function ExtensionFilesView({
             style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
           >
             Standalone Chrome Extension source files ready for{' '}
-            <code className="font-mono text-xs">chrome://extensions</code> &rarr; Load unpacked.
+            <code className="font-mono text-xs">chrome://extensions</code> &gt; Load unpacked.
           </p>
         </div>
 
@@ -45,7 +45,7 @@ export function ExtensionFilesView({
           type="button"
           onClick={onDownloadZip}
           disabled={downloadingZip}
-          className="m3-btn-tonal inline-flex h-10 items-center gap-2 px-5 text-sm font-semibold whitespace-nowrap disabled:opacity-60"
+          className="m3-btn-tonal inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           <span>{downloadingZip ? 'Packing ZIP...' : 'Download Unpacked ZIP'}</span>
@@ -65,7 +65,7 @@ export function ExtensionFilesView({
             className="mt-1 text-xs leading-relaxed"
             style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
           >
-            Download and unzip <code className="font-mono">hub-sync-mv3-extension.zip</code> (or
+            Download and unzip <code className="font-mono">strato-sphere-mv3-extension.zip</code> (or
             use the <code className="font-mono">/extension</code> directory directly).
           </p>
         </div>
@@ -91,7 +91,7 @@ export function ExtensionFilesView({
           >
             Set <code className="font-mono">SUPABASE_URL</code> and{' '}
             <code className="font-mono">SUPABASE_ANON_KEY</code> in AI Studio Secrets before
-            exporting—they are baked into <code className="font-mono">lib/env.js</code> so you only
+            exporting. They are baked into <code className="font-mono">lib/env.js</code> so you only
             sign in with your email and password.
           </p>
         </div>
@@ -116,7 +116,7 @@ export function ExtensionFilesView({
                     setCopied(false);
                   }}
                   aria-current={isSelected ? 'true' : undefined}
-                  className="flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left text-xs font-medium transition-colors"
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-left text-xs font-medium transition-colors sm:min-h-0"
                   style={{
                     backgroundColor: isSelected
                       ? 'var(--md-sys-color-secondary-container)'
@@ -155,7 +155,7 @@ export function ExtensionFilesView({
             <button
               type="button"
               onClick={handleCopy}
-              className="m3-btn-outlined inline-flex h-9 shrink-0 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap"
+              className="m3-btn-outlined inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0"
             >
               {copied ? (
                 <>

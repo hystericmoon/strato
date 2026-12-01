@@ -1,7 +1,6 @@
 /**
- * Production Hub Sync Runtime — exclusively connects to real Supabase REST,
- * Auth (with automatic refresh_token JWT rotation), and `media` Storage bucket
- * using the permanently baked AI Studio Project Secrets. Zero mock data.
+ * Production Strato Sphere runtime connected directly to Supabase REST,
+ * Auth (with automatic refresh_token rotation), and the media storage bucket.
  */
 
 import { createChromeStorageAdapter, STORAGE_KEYS } from '../../extension/lib/storage.js';
@@ -14,6 +13,7 @@ import {
   runIncrementalSync,
   saveCurrentTab,
   importChromeBookmarks,
+  validateHttpUrl,
 } from '../../extension/lib/sync-engine.js';
 import { getBakedSupabaseEnv, type BakedSupabaseEnv } from './bakedEnv';
 
@@ -119,7 +119,7 @@ export interface RuntimeSnapshot {
   alarmPeriodMinutes: number;
 }
 
-const PERSIST_KEY = 'hub_sync_prod_state_v1';
+const PERSIST_KEY = 'strato_sphere_prod_state_v1';
 
 interface PersistedState {
   storageMap: Record<string, unknown>;
@@ -136,7 +136,7 @@ function createEmptyState(): PersistedState {
     supabaseUrl: bakedEnv.supabaseUrl,
     supabaseAnonKey: bakedEnv.supabaseAnonKey,
     syncIntervalMinutes: 10,
-    rootFolderName: 'Hub Sync',
+    rootFolderName: 'Strato Sphere',
     theme: 'light',
   };
 
@@ -336,7 +336,7 @@ export class HubRuntime {
     const bakedEnv = getBakedSupabaseEnv();
     if (!bakedEnv.isConfigured) {
       throw new Error(
-        'Configure SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Project Settings → Secrets first.'
+        'Configure SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Project Settings > Secrets first.'
       );
     }
     return bakedEnv;
@@ -515,11 +515,15 @@ export class HubRuntime {
     collectionId: string | null,
     tags: string[]
   ) {
+    const safeUrl = validateHttpUrl(url);
+    if (!safeUrl) {
+      throw new Error('Enter a valid URL starting with https:// or http://.');
+    }
     const client = this.getLiveSupabaseClient();
     const created = await client.createItem({
       type: 'link',
       title: title.trim(),
-      url: url.trim(),
+      url: safeUrl,
       collection_id: collectionId,
       tags,
     });
@@ -557,6 +561,12 @@ export class HubRuntime {
    * and inserts a `type = 'image'` row into Supabase `items`.
    */
   async uploadImageFileToHub(file: File, title?: string) {
+    if (!file.type.startsWith('image/')) {
+      throw new Error('Select an image file (PNG, JPG, WebP, or GIF).');
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      throw new Error('Image file must be 25 MB or smaller.');
+    }
     const client = this.getLiveSupabaseClient();
     const objectUrl = URL.createObjectURL(file);
 

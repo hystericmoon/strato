@@ -41,7 +41,7 @@ function applyTheme(theme) {
 }
 
 function renderCollectionChips(collections) {
-  collectionChipsEl.innerHTML = '';
+  collectionChipsEl.replaceChildren();
 
   const allOptions = [{ id: null, name: 'Unsorted' }, ...(collections || [])];
   for (const col of allOptions) {
@@ -90,6 +90,18 @@ async function hydratePopup() {
 
 saveTabForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const rawUrl = tabUrlInput.value.trim();
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      showBanner('Enter a valid URL starting with https:// or http://.', 'error');
+      return;
+    }
+  } catch {
+    showBanner('Enter a valid URL starting with https:// or http://.', 'error');
+    return;
+  }
+
   saveToHubBtn.disabled = true;
   saveToHubBtn.textContent = 'Saving...';
 
@@ -97,18 +109,18 @@ saveTabForm.addEventListener('submit', async (event) => {
     type: 'SAVE_CURRENT_TAB',
     payload: {
       title: tabTitleInput.value.trim(),
-      url: tabUrlInput.value.trim(),
+      url: rawUrl,
       collection_id: selectedCollectionId,
       tags: tagsInput.value,
     },
   });
 
   saveToHubBtn.disabled = false;
-  saveToHubBtn.textContent = 'Save to Hub';
+  saveToHubBtn.textContent = 'Save to Strato Sphere';
 
   if (res?.ok) {
     tagsInput.value = '';
-    showBanner('Saved bookmark to Hub and Chrome Bookmarks.', 'success');
+    showBanner('Saved bookmark to Strato Sphere and Chrome Bookmarks.', 'success');
   } else {
     showBanner(res?.error || 'Could not save bookmark.', 'error');
   }

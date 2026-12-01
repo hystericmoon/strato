@@ -14,12 +14,7 @@ import {
   Lock,
   Unlock,
 } from 'lucide-react';
-import {
-  SAMPLE_TABS,
-  type ChromeBookmarkNode,
-  type RuntimeSnapshot,
-  type SimulatedTab,
-} from '../lib/simulatorRuntime';
+import type { ChromeBookmarkNode, RuntimeSnapshot } from '../lib/hubRuntime';
 
 interface PopupViewProps {
   snapshot: RuntimeSnapshot;
@@ -134,12 +129,9 @@ export function PopupView({
   onSyncNow,
   onImportChrome,
 }: PopupViewProps) {
-  const [activeTabPreset, setActiveTabPreset] = useState<SimulatedTab>(SAMPLE_TABS[0]);
-  const [title, setTitle] = useState(SAMPLE_TABS[0].title);
-  const [url, setUrl] = useState(SAMPLE_TABS[0].url);
-  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(
-    snapshot.collections.find((c) => !c.deleted_at)?.id || null
-  );
+  const [title, setTitle] = useState('');
+  const [url, setUrl] = useState('');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [tags, setTags] = useState('');
   const [busyAction, setBusyAction] = useState<'save' | 'sync' | 'import' | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(
@@ -149,13 +141,6 @@ export function PopupView({
   const activeCollections = snapshot.collections.filter((c) => !c.deleted_at);
   const collectionNameById = new Map(activeCollections.map((c) => [c.id, c.name]));
 
-  function handleSelectPreset(tab: SimulatedTab) {
-    setActiveTabPreset(tab);
-    setTitle(tab.title);
-    setUrl(tab.url);
-    setFeedback(null);
-  }
-
   async function handleSaveSubmit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim() || !url.trim()) {
@@ -163,7 +148,11 @@ export function PopupView({
       return;
     }
     try {
-      new URL(url.trim());
+      const parsed = new URL(url.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        setFeedback({ kind: 'error', text: 'Enter a valid URL starting with https:// or http://.' });
+        return;
+      }
     } catch {
       setFeedback({ kind: 'error', text: 'Enter a valid URL starting with https:// or http://.' });
       return;
@@ -180,13 +169,15 @@ export function PopupView({
     setBusyAction(null);
 
     if (res.ok) {
+      setTitle('');
+      setUrl('');
       setTags('');
       setFeedback({
         kind: 'success',
         text: 'Saved to Supabase items and mirrored into Chrome Bookmarks.',
       });
     } else {
-      setFeedback({ kind: 'error', text: res.error || 'Could not save current tab.' });
+      setFeedback({ kind: 'error', text: res.error || 'Could not save bookmark.' });
     }
   }
 
@@ -217,7 +208,7 @@ export function PopupView({
     if (res.ok) {
       setFeedback({
         kind: 'success',
-        text: `Seeded ${res.importedCollections ?? 0} folders and ${res.importedBookmarks ?? 0} bookmarks from Chrome.`,
+        text: `Imported ${res.importedCollections ?? 0} folders and ${res.importedBookmarks ?? 0} bookmarks to Supabase.`,
       });
     } else {
       setFeedback({ kind: 'error', text: res.error || 'Import failed.' });
@@ -226,72 +217,45 @@ export function PopupView({
 
   const mappedCollectionEntries = Object.entries(snapshot.syncState.sync_map.collections);
   const mappedItemEntries = Object.entries(snapshot.syncState.sync_map.items);
+  const needsSetup = !snapshot.bakedEnv.isConfigured || !snapshot.session;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8">
-      {/* Workspace Intro & Active Tab Switcher */}
-      <div className="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Action Popup &amp; Live Sync State</h1>
           <p
             className="mt-1 text-sm"
             style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
           >
-            Test the 400px Material Design 3 popup alongside live Chrome Bookmarks and{' '}
-            <code className="font-mono text-xs">chrome.storage.local</code> persistence.
+            Save bookmarks, organize collections, and sync live with{' '}
+            {snapshot.bakedEnv.projectHost ? (
+              <code className="font-mono text-xs">{snapshot.bakedEnv.projectHost}</code>
+            ) : (
+              'your Supabase project'
+            )}
+            .
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            className="inline-flex items-center gap-1 rounded-full p-1"
-            style={{ backgroundColor: 'var(--md-sys-color-surface-container-high)' }}
-            role="group"
-            aria-label="Simulated active browser tab"
-          >
-            {SAMPLE_TABS.map((tab, idx) => {
-              const selected = activeTabPreset.id === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => handleSelectPreset(tab)}
-                  aria-pressed={selected}
-                  className="rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
-                  style={{
-                    backgroundColor: selected
-                      ? 'var(--md-sys-color-surface-container-lowest)'
-                      : 'transparent',
-                    color: selected
-                      ? 'var(--md-sys-color-on-surface)'
-                      : 'var(--md-sys-color-on-surface-variant)',
-                  }}
-                >
-                  Tab {idx + 1}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="m3-btn-outlined inline-flex h-9 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap"
-            aria-label={isDark ? 'Switch to Light theme' : 'Switch to Dark theme'}
-          >
-            {isDark ? (
-              <>
-                <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Light Theme</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Dark Theme</span>
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="m3-btn-outlined inline-flex min-h-11 shrink-0 items-center gap-1.5 self-start px-3.5 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0 sm:self-auto"
+          aria-label={isDark ? 'Switch to Light theme' : 'Switch to Dark theme'}
+        >
+          {isDark ? (
+            <>
+              <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Light Theme</span>
+            </>
+          ) : (
+            <>
+              <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Dark Theme</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* Main Split: 400px Extension Popup on Left + Chrome Bookmarks & Storage Inspector on Right */}
@@ -307,19 +271,19 @@ export function PopupView({
         >
           {/* Popup Top Bar */}
           <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
-            <div>
-              <h2 className="text-base font-bold tracking-tight">Hub Sync</h2>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold tracking-tight">Strato Sphere</h2>
               <p
-                className="text-xs"
+                className="truncate text-xs"
                 style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
               >
-                {snapshot.session?.user?.email || 'Not signed in'}
+                {snapshot.session?.user?.email || 'Sign in via Options'}
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenOptions}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors hover:opacity-80"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors hover:opacity-80 sm:h-9 sm:min-h-0"
               style={{ color: 'var(--md-sys-color-primary)' }}
             >
               <Settings className="h-3.5 w-3.5" aria-hidden="true" />
@@ -330,6 +294,7 @@ export function PopupView({
           {/* Active Tab Quick-Save Card (28px M3 shape on surfaceContainerLow) */}
           <form
             onSubmit={handleSaveSubmit}
+            noValidate
             className="m3-surface-low rounded-[28px] p-4 space-y-3.5"
           >
             <div>
@@ -345,7 +310,7 @@ export function PopupView({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Page title"
+                placeholder="Enter bookmark title"
                 className="m3-pill-input h-10 w-full px-4 text-sm"
                 required
               />
@@ -382,7 +347,7 @@ export function PopupView({
                   type="button"
                   aria-pressed={selectedCollectionId === null}
                   onClick={() => setSelectedCollectionId(null)}
-                  className="m3-filter-chip inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap"
+                  className="m3-filter-chip inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap sm:h-8 sm:min-h-0"
                 >
                   {selectedCollectionId === null && (
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -398,7 +363,7 @@ export function PopupView({
                       type="button"
                       aria-pressed={isSelected}
                       onClick={() => setSelectedCollectionId(col.id)}
-                      className="m3-filter-chip inline-flex h-8 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap"
+                      className="m3-filter-chip inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap sm:h-8 sm:min-h-0"
                     >
                       {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                       <span>{parentName ? `${parentName} / ${col.name}` : col.name}</span>
@@ -421,7 +386,7 @@ export function PopupView({
                 type="text"
                 value={tags}
                 onChange={(e) => setTags(e.target.value)}
-                placeholder="m3, tokens, reference"
+                placeholder="design, docs, reference"
                 className="m3-pill-input h-10 w-full px-4 text-sm"
               />
             </div>
@@ -429,10 +394,10 @@ export function PopupView({
             <button
               type="submit"
               disabled={busyAction !== null}
-              className="m3-btn-filled inline-flex h-10 w-full items-center justify-center gap-2 text-sm font-semibold disabled:opacity-60"
+              className="m3-btn-filled inline-flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold disabled:opacity-60 sm:h-10 sm:min-h-0"
             >
               <Bookmark className="h-4 w-4" aria-hidden="true" />
-              <span>{busyAction === 'save' ? 'Saving...' : 'Save to Hub'}</span>
+              <span>{busyAction === 'save' ? 'Saving...' : 'Save to Strato Sphere'}</span>
             </button>
           </form>
 
@@ -471,12 +436,26 @@ export function PopupView({
               </div>
             )}
 
+            {needsSetup && !feedback && !snapshot.syncState.last_error && (
+              <div
+                className="rounded-2xl px-3 py-2.5 text-xs leading-relaxed"
+                style={{
+                  backgroundColor: 'var(--md-sys-color-surface-container-high)',
+                  color: 'var(--md-sys-color-on-surface-variant)',
+                }}
+              >
+                {!snapshot.bakedEnv.isConfigured
+                  ? 'Add SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets, then sign in via Options.'
+                  : 'Open Options and sign in with your Supabase email and password to start syncing.'}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               <button
                 type="button"
                 onClick={handleSyncClick}
                 disabled={busyAction !== null}
-                className="m3-btn-tonal inline-flex h-10 w-full items-center justify-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                className="m3-btn-tonal inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${busyAction === 'sync' ? 'animate-spin' : ''}`}
@@ -489,7 +468,7 @@ export function PopupView({
                 type="button"
                 onClick={handleImportClick}
                 disabled={busyAction !== null}
-                className="m3-btn-outlined inline-flex h-10 w-full items-center justify-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60"
+                className="m3-btn-outlined inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{busyAction === 'import' ? 'Importing...' : 'Import Chrome Bookmarks'}</span>
@@ -513,8 +492,8 @@ export function PopupView({
                   className="text-xs"
                   style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                 >
-                  Managed folder &ldquo;{snapshot.config.rootFolderName}&rdquo; mirrors Supabase
-                  collections &amp; link items.
+                  Managed folder &ldquo;{snapshot.config.rootFolderName}&rdquo; mirrors your
+                  Supabase collections &amp; link items.
                 </p>
               </div>
               <span
@@ -648,8 +627,8 @@ export function PopupView({
                         className="py-4 text-center font-sans"
                         style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                       >
-                        No entries mapped yet. Click &ldquo;Sync Now&rdquo; in the popup to populate{' '}
-                        <code className="font-mono">sync_map</code>.
+                        No entries mapped yet. Sign in via Options and click &ldquo;Sync Now&rdquo;
+                        to mirror your Supabase bookmarks.
                       </td>
                     </tr>
                   ) : (

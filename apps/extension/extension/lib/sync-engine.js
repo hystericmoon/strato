@@ -5,6 +5,20 @@
 
 export const BOOKMARKS_BAR_ID = '1';
 
+export function validateHttpUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export function sortCollectionsTopologically(collections) {
   const byId = new Map();
   for (const col of collections) {
@@ -57,9 +71,9 @@ async function bookmarkNodeExists(bookmarksApi, id) {
   }
 }
 
-export async function ensureManagedRootFolder({ bookmarksApi, storage, rootFolderName = 'Hub Sync' }) {
+export async function ensureManagedRootFolder({ bookmarksApi, storage, rootFolderName = 'Strato Sphere' }) {
   const state = await storage.getSyncState();
-  const desiredTitle = (rootFolderName || 'Hub Sync').trim() || 'Hub Sync';
+  const desiredTitle = (rootFolderName || 'Strato Sphere').trim() || 'Strato Sphere';
 
   if (state.root_folder_id) {
     const existing = await bookmarkNodeExists(bookmarksApi, state.root_folder_id);
@@ -139,7 +153,6 @@ export async function runIncrementalSync({
       }
     };
 
-    // 1. Sync Collections (creating parents before nested children)
     for (const col of sortedCollections) {
       trackTimestamp(col.updated_at || col.created_at);
 
@@ -191,7 +204,6 @@ export async function runIncrementalSync({
       }
     }
 
-    // 2. Sync Link Items (`type = 'link'` and `updated_at > last_synced_at`)
     for (const item of changedItems || []) {
       if (item.type !== 'link') continue;
       trackTimestamp(item.updated_at || item.created_at);
@@ -210,18 +222,21 @@ export async function runIncrementalSync({
         continue;
       }
 
+      const safeUrl = validateHttpUrl(item.url);
+      if (!safeUrl) continue;
+
       const targetParentId =
         item.collection_id && syncMap.collections[item.collection_id]
           ? syncMap.collections[item.collection_id]
           : rootFolderId;
 
-      const title = item.title || item.url || 'Untitled Bookmark';
+      const title = item.title || safeUrl || 'Untitled Bookmark';
       const existingBookmark = await bookmarkNodeExists(bookmarksApi, mappedBookmarkId);
 
       if (existingBookmark && existingBookmark.url !== undefined) {
         let changed = false;
-        if (existingBookmark.title !== title || existingBookmark.url !== item.url) {
-          await bookmarksApi.update(existingBookmark.id, { title, url: item.url });
+        if (existingBookmark.title !== title || existingBookmark.url !== safeUrl) {
+          await bookmarksApi.update(existingBookmark.id, { title, url: safeUrl });
           changed = true;
         }
         if (existingBookmark.parentId !== targetParentId) {
@@ -233,7 +248,7 @@ export async function runIncrementalSync({
         const created = await bookmarksApi.create({
           parentId: targetParentId,
           title,
-          url: item.url,
+          url: safeUrl,
         });
         syncMap.items[item.id] = created.id;
         bookmarksCreated += 1;
@@ -279,12 +294,12 @@ export async function saveCurrentTab({
   owner = 'save-tab',
 }) {
   const title = String(payload?.title || '').trim();
-  const url = String(payload?.url || '').trim();
+  const url = validateHttpUrl(payload?.url);
   const collectionId = payload?.collection_id || null;
   const tags = parseTagsInput(payload?.tags);
 
   if (!url) {
-    throw new Error('Bookmark URL is required.');
+    throw new Error('Enter a valid http:// or https:// bookmark URL.');
   }
 
   const locked = await storage.acquireSyncLock(owner, now().getTime());
@@ -380,7 +395,7 @@ export async function importChromeBookmarks({
       const children = await bookmarksApi.getChildren(chromeFolderId);
       for (const node of children) {
         if (node.id === rootFolderId) {
-          continue; // Never re-import the managed Hub Sync folder
+          continue; // Never re-import the managed Strato Sphere folder
         }
 
         if (!node.url) {
@@ -397,10 +412,12 @@ export async function importChromeBookmarks({
           }
           await walkFolder(node.id, collectionId);
         } else if (!reverseBookmarks.has(node.id)) {
+          const safeUrl = validateHttpUrl(node.url);
+          if (!safeUrl) continue;
           const createdItem = await supabaseApi.createItem({
             type: 'link',
-            title: node.title || node.url,
-            url: node.url,
+            title: node.title || safeUrl,
+            url: safeUrl,
             collection_id: parentCollectionId,
             tags: ['imported'],
           });

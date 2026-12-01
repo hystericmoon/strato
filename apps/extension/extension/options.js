@@ -66,7 +66,7 @@ async function hydrateOptions() {
   const [config, session] = await Promise.all([storage.getConfig(), storage.getSession()]);
   renderBakedEnv(config);
   syncIntervalInput.value = String(config.syncIntervalMinutes || 10);
-  rootFolderInput.value = config.rootFolderName || 'Hub Sync';
+  rootFolderInput.value = config.rootFolderName || 'Strato Sphere';
   themeSelect.value = config.theme || 'system';
   document.documentElement.setAttribute('data-theme', config.theme || 'system');
   renderSession(session);

@@ -113,7 +113,7 @@ async function fetchBinary(url: string): Promise<Uint8Array> {
 export async function downloadExtensionZip(): Promise<number> {
   const currentBaked = getBakedSupabaseEnv();
   const entries: ZipEntryInput[] = EXTENSION_SOURCE_FILES.map((file) => ({
-    path: `hub-sync-extension/${file.path}`,
+    path: `strato-sphere-extension/${file.path}`,
     data:
       file.path === 'lib/env.js'
         ? renderBakedEnvModule(currentBaked.supabaseUrl, currentBaked.supabaseAnonKey)
@@ -121,9 +121,9 @@ export async function downloadExtensionZip(): Promise<number> {
   }));
 
   const iconEntries = await Promise.all([
-    fetchBinary(icon16Url).then((data) => ({ path: 'hub-sync-extension/icons/icon16.png', data })),
-    fetchBinary(icon48Url).then((data) => ({ path: 'hub-sync-extension/icons/icon48.png', data })),
-    fetchBinary(icon128Url).then((data) => ({ path: 'hub-sync-extension/icons/icon128.png', data })),
+    fetchBinary(icon16Url).then((data) => ({ path: 'strato-sphere-extension/icons/icon16.png', data })),
+    fetchBinary(icon48Url).then((data) => ({ path: 'strato-sphere-extension/icons/icon48.png', data })),
+    fetchBinary(icon128Url).then((data) => ({ path: 'strato-sphere-extension/icons/icon128.png', data })),
   ]);
 
   const zipBytes = buildZipArchive([...entries, ...iconEntries]);
@@ -131,7 +131,7 @@ export async function downloadExtensionZip(): Promise<number> {
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
-  anchor.download = 'hub-sync-mv3-extension.zip';
+  anchor.download = 'strato-sphere-mv3-extension.zip';
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);

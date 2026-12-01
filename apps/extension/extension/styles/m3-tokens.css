@@ -1,6 +1,7 @@
-/* Material Design 3 Design Tokens & Components — Hub Sync MV3 Extension */
+/* Material Design 3 tokens and components for Strato Sphere MV3 Extension */
 
 :root {
+  color-scheme: light;
   --md-sys-color-primary: #3659a8;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: #d9e2ff;
@@ -41,6 +42,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --md-sys-color-primary: #b0c6ff;
   --md-sys-color-on-primary: #002d6e;
   --md-sys-color-primary-container: #1b418e;
@@ -73,6 +75,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
+    color-scheme: dark;
     --md-sys-color-primary: #b0c6ff;
     --md-sys-color-on-primary: #002d6e;
     --md-sys-color-primary-container: #1b418e;
@@ -122,6 +125,20 @@ h3 {
   margin: 0;
 }
 
+button:not(:disabled),
+select:not(:disabled),
+a[href] {
+  cursor: pointer;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
 .m3-card {
   background-color: var(--md-sys-color-surface-container-low);
   border-radius: var(--md-sys-shape-corner-extra-large);
@@ -149,18 +166,23 @@ h3 {
   height: 42px;
   padding: 0 16px;
   border-radius: var(--md-sys-shape-corner-full);
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-outline);
   background-color: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
   font-family: inherit;
   font-size: 14px;
-  outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.m3-pill-input:focus {
+.m3-pill-input::placeholder {
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 1;
+}
+
+.m3-pill-input:focus-visible {
   border-color: var(--md-sys-color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
 }
 
 .m3-chip-group {
@@ -262,4 +284,13 @@ h3 {
 .m3-mono {
   font-family: var(--md-sys-typescale-mono);
   font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

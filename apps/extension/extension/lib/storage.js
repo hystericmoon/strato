@@ -6,9 +6,9 @@
 import { BAKED_SUPABASE_URL, BAKED_SUPABASE_ANON_KEY } from './env.js';
 
 export const STORAGE_KEYS = {
-  CONFIG: 'hub_sync_config',
-  SESSION: 'hub_sync_session',
-  SYNC_STATE: 'hub_sync_state',
+  CONFIG: 'strato_sphere_config',
+  SESSION: 'strato_sphere_session',
+  SYNC_STATE: 'strato_sphere_state',
 };
 
 export const LOCK_TTL_MS = 120_000;
@@ -17,7 +17,7 @@ export const DEFAULT_CONFIG = {
   supabaseUrl: BAKED_SUPABASE_URL,
   supabaseAnonKey: BAKED_SUPABASE_ANON_KEY,
   syncIntervalMinutes: 10,
-  rootFolderName: 'Hub Sync',
+  rootFolderName: 'Strato Sphere',
   theme: 'system',
 };
 
@@ -59,7 +59,7 @@ export function createChromeStorageAdapter(storageArea = chrome.storage.local) {
         1,
         Number.parseInt(partial.syncIntervalMinutes ?? current.syncIntervalMinutes, 10) || 10
       ),
-      rootFolderName: (partial.rootFolderName ?? current.rootFolderName ?? 'Hub Sync').trim() || 'Hub Sync',
+      rootFolderName: (partial.rootFolderName ?? current.rootFolderName ?? 'Strato Sphere').trim() || 'Strato Sphere',
     };
     await storageArea.set({ [STORAGE_KEYS.CONFIG]: next });
     return next;

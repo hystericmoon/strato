@@ -46,7 +46,6 @@ export interface TagStat {
 export interface AppUser {
   id: string;
   email: string;
-  mode: 'supabase' | 'local';
 }
 
 export interface ScrapedMetadata {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bookmark,
   Check,
@@ -71,6 +71,15 @@ export function NavigationDrawer({
 }: NavigationDrawerProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen, onCloseMobile]);
+
   function toggleExpand(id: string) {
     setCollapsedIds((prev) => {
       const next = new Set(prev);
@@ -113,7 +122,7 @@ export function NavigationDrawer({
               onClick={() => toggleExpand(node.id)}
               aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
               aria-expanded={isExpanded}
-              className="w-6 h-6 -ml-1 mr-0.5 rounded-full flex items-center justify-center shrink-0 hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+              className="w-7 h-7 -ml-1 mr-0.5 rounded-full flex items-center justify-center shrink-0 hover:bg-black/5 dark:hover:bg-white/10"
             >
               {isExpanded ? (
                 <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
@@ -131,7 +140,8 @@ export function NavigationDrawer({
               onSelectCollection(node.id);
               onCloseMobile();
             }}
-            className="flex-1 min-w-0 h-10 flex items-center gap-2.5 text-left cursor-pointer"
+            aria-current={isActive ? 'page' : undefined}
+            className="flex-1 min-w-0 min-h-[44px] sm:min-h-[40px] flex items-center gap-2.5 text-left"
           >
             <CollectionIcon name={node.icon} color={node.color} className="w-4 h-4 shrink-0" />
             <span className="m3-label-large truncate">{node.name}</span>
@@ -148,7 +158,7 @@ export function NavigationDrawer({
               onDeleteCollection(node.id);
             }}
             aria-label={`Delete collection ${node.name}`}
-            className="hidden group-hover:flex group-focus-within:flex w-7 h-7 rounded-full items-center justify-center hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer cursor-pointer shrink-0"
+            className="flex sm:hidden sm:group-hover:flex sm:group-focus-within:flex w-8 h-8 rounded-full items-center justify-center hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -165,7 +175,6 @@ export function NavigationDrawer({
 
   const drawerInner = (isRail: boolean) => (
     <div className="h-full flex flex-col bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] border-r border-[var(--md-sys-color-outline-variant)]/50">
-      {/* Brand Row */}
       <div
         className={`h-16 px-4 flex items-center ${
           isRail ? 'justify-center' : 'justify-between'
@@ -177,7 +186,7 @@ export function NavigationDrawer({
               <Bookmark className="w-4 h-4" aria-hidden="true" />
             </span>
             <span className="m3-title-large text-[var(--md-sys-color-on-surface)] whitespace-nowrap">
-              Pebble
+              Strato
             </span>
           </div>
         )}
@@ -186,7 +195,7 @@ export function NavigationDrawer({
           type="button"
           onClick={onToggleCollapse}
           aria-label={isRail ? 'Expand navigation drawer' : 'Collapse to navigation rail'}
-          className="hidden lg:flex w-10 h-10 rounded-full items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer cursor-pointer"
+          className="hidden lg:flex w-10 h-10 rounded-full items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
         >
           {isRail ? (
             <PanelLeftOpen className="w-5 h-5" aria-hidden="true" />
@@ -199,15 +208,13 @@ export function NavigationDrawer({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer cursor-pointer"
+          className="lg:hidden w-11 h-11 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Scrollable Nav Content */}
       <div className="flex-1 overflow-y-auto m3-scroll px-3 pb-4 space-y-6">
-        {/* Quick Filters */}
         <nav aria-label="Quick filters" className="space-y-1">
           {quickNavItems.map((entry) => {
             const Icon = entry.icon;
@@ -221,7 +228,7 @@ export function NavigationDrawer({
                   onClick={() => onSelectQuickFilter(entry.id)}
                   aria-label={`${entry.label} (${entry.count})`}
                   aria-current={active ? 'page' : undefined}
-                  className="w-full py-2 flex flex-col items-center gap-1 cursor-pointer group"
+                  className="w-full py-2 flex flex-col items-center gap-1 group"
                 >
                   <span
                     className={`w-14 h-8 rounded-full flex items-center justify-center m3-state-layer ${
@@ -248,7 +255,7 @@ export function NavigationDrawer({
                   onCloseMobile();
                 }}
                 aria-current={active ? 'page' : undefined}
-                className={`w-full h-11 px-4 rounded-full flex items-center justify-between gap-3 m3-state-layer cursor-pointer ${
+                className={`w-full min-h-[44px] px-4 rounded-full flex items-center justify-between gap-3 m3-state-layer ${
                   active
                     ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                     : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -264,7 +271,6 @@ export function NavigationDrawer({
           })}
         </nav>
 
-        {/* Nested Collections Tree */}
         {!isRail ? (
           <section aria-label="Collections" className="space-y-2">
             <div className="px-3 flex items-center justify-between">
@@ -274,15 +280,15 @@ export function NavigationDrawer({
               <button
                 type="button"
                 onClick={() => onOpenNewCollection(null)}
-                className="h-8 px-2.5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 m3-label-medium inline-flex items-center gap-1 m3-state-layer cursor-pointer whitespace-nowrap"
+                className="min-h-[36px] px-2.5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/50 m3-label-medium inline-flex items-center m3-state-layer whitespace-nowrap"
               >
-                <span>+ New Collection</span>
+                + New Collection
               </button>
             </div>
 
             {collectionTree.length === 0 ? (
               <p className="px-3 py-2 m3-body-small text-[var(--md-sys-color-on-surface-variant)]">
-                No collections yet. Create one to organize bookmarks.
+                No collections yet. Create one to group related bookmarks.
               </p>
             ) : (
               <div className="space-y-0.5">
@@ -296,16 +302,18 @@ export function NavigationDrawer({
               type="button"
               onClick={() => onOpenNewCollection(null)}
               aria-label="New Collection"
-              className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)] flex items-center justify-center hover:opacity-90 m3-state-layer cursor-pointer"
+              className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-primary)] flex items-center justify-center hover:opacity-90 m3-state-layer"
             >
               <FolderPlus className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         )}
 
-        {/* Scrollable M3 FilterChip List for Tags */}
         {!isRail && (
-          <section aria-label="Tags" className="space-y-2.5 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/50">
+          <section
+            aria-label="Tags"
+            className="space-y-2.5 pt-2 border-t border-[var(--md-sys-color-outline-variant)]/50"
+          >
             <div className="px-3 flex items-center justify-between">
               <h2 className="m3-label-medium text-[var(--md-sys-color-on-surface-variant)]">
                 Tags
@@ -314,7 +322,7 @@ export function NavigationDrawer({
                 <button
                   type="button"
                   onClick={() => selectedTags.forEach((t) => onToggleTag(t))}
-                  className="m3-label-small text-[var(--md-sys-color-primary)] hover:underline cursor-pointer"
+                  className="m3-label-small text-[var(--md-sys-color-primary)] hover:underline"
                 >
                   Clear ({selectedTags.length})
                 </button>
@@ -342,7 +350,7 @@ export function NavigationDrawer({
                         onToggleTag(tag);
                         onCloseMobile();
                       }}
-                      className={`h-8 px-3 rounded-[8px] m3-label-medium inline-flex items-center gap-1.5 border m3-state-layer cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[36px] px-3 rounded-[8px] m3-label-medium inline-flex items-center gap-1.5 border m3-state-layer whitespace-nowrap ${
                         selected
                           ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] border-transparent'
                           : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)]'
@@ -350,7 +358,7 @@ export function NavigationDrawer({
                     >
                       {selected && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
                       <span>{tag}</span>
-                      <span className="tabular-nums opacity-70">{count}</span>
+                      <span className="tabular-nums opacity-75">{count}</span>
                     </button>
                   );
                 })}
@@ -360,7 +368,6 @@ export function NavigationDrawer({
         )}
       </div>
 
-      {/* Footer Controls: Theme Toggle & Account */}
       <div className="p-3 border-t border-[var(--md-sys-color-outline-variant)]/50 space-y-2 shrink-0">
         {isRail ? (
           <div className="flex flex-col items-center gap-2">
@@ -368,7 +375,7 @@ export function NavigationDrawer({
               type="button"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" aria-hidden="true" />
@@ -380,7 +387,7 @@ export function NavigationDrawer({
               type="button"
               onClick={onSignOut}
               aria-label="Sign out"
-              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -390,7 +397,7 @@ export function NavigationDrawer({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="w-full h-10 px-3.5 rounded-full flex items-center justify-between text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)] m3-label-large m3-state-layer cursor-pointer"
+              className="w-full min-h-[44px] px-3.5 rounded-full flex items-center justify-between text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)] m3-label-large m3-state-layer"
             >
               <span className="flex items-center gap-2.5">
                 {theme === 'dark' ? (
@@ -402,20 +409,20 @@ export function NavigationDrawer({
               </span>
             </button>
 
-            <div className="px-3 py-2 flex items-center justify-between gap-2">
+            <div className="px-3 py-1.5 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="m3-label-medium text-[var(--md-sys-color-on-surface)] truncate">
                   {user.email}
                 </p>
                 <p className="m3-body-small text-[var(--md-sys-color-on-surface-variant)]">
-                  {user.mode === 'supabase' ? 'Supabase synced' : 'Local preview'}
+                  Signed in
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onSignOut}
                 aria-label="Sign out"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)] m3-state-layer cursor-pointer shrink-0"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] hover:text-[var(--md-sys-color-on-surface)] m3-state-layer shrink-0"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -428,7 +435,6 @@ export function NavigationDrawer({
 
   return (
     <>
-      {/* Desktop Navigation Drawer / Rail */}
       <aside
         aria-label="Workspace navigation"
         className={`hidden lg:block shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${
@@ -438,14 +444,13 @@ export function NavigationDrawer({
         {drawerInner(collapsed)}
       </aside>
 
-      {/* Mobile Modal Navigation Drawer */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <button
             type="button"
             aria-label="Close navigation backdrop"
             onClick={onCloseMobile}
-            className="fixed inset-0 bg-[var(--md-sys-color-scrim)] cursor-default"
+            className="fixed inset-0 bg-[var(--md-sys-color-scrim)] !cursor-default"
           />
           <aside
             aria-label="Mobile navigation"

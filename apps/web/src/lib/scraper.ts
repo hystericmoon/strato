@@ -268,7 +268,7 @@ export async function scrapeUrlMetadata(rawUrl: string): Promise<ScrapedPageMeta
       redirect: 'manual',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; PebbleBookmarkBot/1.0)',
+        'User-Agent': 'Mozilla/5.0 (compatible; StratoBookmarkBot/1.0)',
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
       },
     });

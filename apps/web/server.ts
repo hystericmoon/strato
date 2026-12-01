@@ -13,9 +13,17 @@ const isProduction = process.env.NODE_ENV === 'production';
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '64kb' }));
 
-  // Exposes only public Supabase client config (URL + anon/publishable key, never service role keys)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  // Exposes only public Supabase URL and anon/publishable key; service role keys are never returned.
   app.get('/api/config', (_req, res) => {
     const clean = (v?: string) => (v || '').trim().replace(/^["']|["']$/g, '');
     const urlCandidates = [
@@ -51,7 +59,6 @@ async function startServer() {
     });
   });
 
-  // Vercel-compatible /api/scrape endpoint mounted locally on Express
   app.all('/api/scrape', async (req, res) => {
     await scrapeHandler(req, res);
   });
@@ -65,10 +72,18 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(express.static(distDir, { maxAge: '1h' }));
     app.get('*', (_req, res) => {
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(indexHtml);
       } else {
         res.status(404).send('Build output not found.');
@@ -77,7 +92,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Pebble server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Strato server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

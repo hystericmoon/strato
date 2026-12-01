@@ -98,7 +98,7 @@ export function CollectionDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -119,7 +119,7 @@ export function CollectionDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Print Monographs"
-              className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+              className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
             />
           </div>
 
@@ -160,7 +160,7 @@ export function CollectionDialog({
                     aria-checked={selected}
                     aria-label={opt.label}
                     onClick={() => setIcon(opt.id)}
-                    className={`h-10 rounded-[12px] flex items-center justify-center border m3-state-layer cursor-pointer ${
+                    className={`min-h-[44px] sm:min-h-[40px] rounded-[12px] flex items-center justify-center border m3-state-layer cursor-pointer ${
                       selected
                         ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-secondary-container)]'
                         : 'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
@@ -189,7 +189,7 @@ export function CollectionDialog({
                     aria-label={swatch.label}
                     onClick={() => setColor(swatch.hex)}
                     style={{ backgroundColor: swatch.hex }}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer ring-offset-2 ring-offset-[var(--md-sys-color-surface-container-high)] hover:scale-105 m3-state-layer"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white cursor-pointer ring-offset-2 ring-offset-[var(--md-sys-color-surface-container-high)] hover:scale-105 m3-state-layer"
                   >
                     {selected && <Check className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -211,14 +211,14 @@ export function CollectionDialog({
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
+              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="h-10 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
+              className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
             >
               {saving ? 'Creating...' : 'Create'}
             </button>

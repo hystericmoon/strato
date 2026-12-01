@@ -47,21 +47,23 @@ function CompactRow({
   return (
     <li
       data-testid="compact-list-row"
-      className="group px-4 py-3 flex items-center gap-4 hover:bg-[var(--md-sys-color-surface-container-high)]/65 m3-state-layer"
+      className="group px-3 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 hover:bg-[var(--md-sys-color-surface-container-high)]/65 m3-state-layer"
     >
-      {/* Thumbnail or Type Icon */}
       <button
         type="button"
         onClick={onSelect}
         aria-label={`Open ${item.title}`}
-        className="w-12 h-10 rounded-[10px] overflow-hidden bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center shrink-0 cursor-pointer"
+        className="w-12 h-10 rounded-[10px] overflow-hidden bg-[var(--md-sys-color-surface-container-high)] flex items-center justify-center shrink-0"
       >
         {safeCover ? (
           <img
             src={safeCover}
             alt=""
+            width={48}
+            height={40}
             referrerPolicy="no-referrer"
             loading="lazy"
+            decoding="async"
             onError={() => setImgFailed(true)}
             className="w-full h-full object-cover"
           />
@@ -83,12 +85,11 @@ function CompactRow({
         )}
       </button>
 
-      {/* Primary Text Column */}
       <div className="flex-1 min-w-0">
         <button
           type="button"
           onClick={onSelect}
-          className="text-left max-w-full cursor-pointer block"
+          className="text-left max-w-full block"
         >
           <p className="m3-title-small text-[var(--md-sys-color-on-surface)] truncate group-hover:text-[var(--md-sys-color-primary)] transition-colors">
             {item.title}
@@ -106,7 +107,6 @@ function CompactRow({
         </div>
       </div>
 
-      {/* Tags & Collection Metadata (Desktop) */}
       <div className="hidden xl:flex items-center gap-2 m3-body-small text-[var(--md-sys-color-on-surface-variant)] shrink-0">
         {collectionName && <span className="whitespace-nowrap">{collectionName}</span>}
         {collectionName && item.tags.length > 0 && <span aria-hidden="true">·</span>}
@@ -117,12 +117,10 @@ function CompactRow({
         )}
       </div>
 
-      {/* Date */}
       <span className="hidden sm:inline-block m3-body-small tabular-nums text-[var(--md-sys-color-on-surface-variant)] whitespace-nowrap shrink-0 w-24 text-right">
         {formatDate(item.created_at)}
       </span>
 
-      {/* Inline Actions */}
       <div className="flex items-center gap-1 shrink-0">
         <button
           type="button"
@@ -133,7 +131,7 @@ function CompactRow({
               : `Add ${item.title} to favorites`
           }
           aria-pressed={item.is_favorite}
-          className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer"
+          className="w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer"
         >
           <Heart
             className={`w-4 h-4 ${
@@ -151,7 +149,7 @@ function CompactRow({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Open external link for ${item.title}`}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer"
           >
             <ExternalLink className="w-4 h-4" aria-hidden="true" />
           </a>
@@ -161,7 +159,7 @@ function CompactRow({
           type="button"
           onClick={onDelete}
           aria-label={`Delete ${item.title}`}
-          className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer cursor-pointer"
+          className="w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer"
         >
           <Trash2 className="w-4 h-4" aria-hidden="true" />
         </button>

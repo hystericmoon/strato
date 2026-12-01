@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { initSupabase } from './lib/supabase';
-import { LOCAL_USER_ID } from './data/seedData';
 import type {
   AppUser,
   Item,
@@ -30,21 +29,21 @@ import { Snackbar, type SnackbarState } from './components/Snackbar';
 
 function getInitialTheme(): ThemeMode {
   try {
-    const saved = localStorage.getItem('pebble-theme');
+    const saved = localStorage.getItem('strato-theme');
     if (saved === 'dark' || saved === 'light') return saved;
     if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
   } catch {
-    // fallback to light
+    return 'light';
   }
   return 'light';
 }
 
 function getInitialViewMode(): ViewMode {
   try {
-    const saved = localStorage.getItem('pebble-view-mode');
+    const saved = localStorage.getItem('strato-view-mode');
     if (saved === 'list' || saved === 'grid') return saved;
   } catch {
-    // fallback to grid
+    return 'grid';
   }
   return 'grid';
 }
@@ -57,7 +56,6 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
 
-  // Navigation & filter state
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [quickFilter, setQuickFilter] = useState<QuickFilter | null>('all');
@@ -66,7 +64,6 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
 
-  // Dialog & Snackbar state
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureInitialTab, setCaptureInitialTab] = useState<ItemType>('link');
   const [pastedImageFile, setPastedImageFile] = useState<File | null>(null);
@@ -76,7 +73,6 @@ export default function App() {
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
   const snackbarTimerRef = useRef<number | null>(null);
 
-  // Sync theme to <html class="dark">
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -85,17 +81,17 @@ export default function App() {
       root.classList.remove('dark');
     }
     try {
-      localStorage.setItem('pebble-theme', theme);
+      localStorage.setItem('strato-theme', theme);
     } catch {
-      // ignore
+      // Storage unavailable in private browsing
     }
   }, [theme]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('pebble-view-mode', viewMode);
+      localStorage.setItem('strato-view-mode', viewMode);
     } catch {
-      // ignore
+      // Storage unavailable in private browsing
     }
   }, [viewMode]);
 
@@ -117,7 +113,6 @@ export default function App() {
     []
   );
 
-  // Initialize Supabase client & Auth session
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | null = null;
@@ -130,23 +125,7 @@ export default function App() {
         setIsSupabaseConfigured(isConfigured);
         setSupabaseConfigError(configError);
 
-        const params = new URLSearchParams(window.location.search);
-        const autostart = params.get('autostart') === '1';
-
         if (!client || !isConfigured) {
-          let localSession = false;
-          try {
-            localSession = localStorage.getItem('pebble-local-session') === '1';
-          } catch {
-            localSession = false;
-          }
-          if (autostart || localSession) {
-            setUser({
-              id: LOCAL_USER_ID,
-              email: 'studio@pebble.local',
-              mode: 'local',
-            });
-          }
           return;
         }
 
@@ -160,7 +139,6 @@ export default function App() {
           setUser({
             id: session.user.id,
             email: session.user.email || 'Account',
-            mode: 'supabase',
           });
         }
 
@@ -170,7 +148,6 @@ export default function App() {
             setUser({
               id: nextSession.user.id,
               email: nextSession.user.email || 'Account',
-              mode: 'supabase',
             });
           } else {
             setUser(null);
@@ -230,7 +207,6 @@ export default function App() {
     onNotify: handleNotify,
   });
 
-  // Global clipboard paste listener for quick image capture
   useEffect(() => {
     if (!user) return;
     const handleGlobalPaste = (e: ClipboardEvent) => {
@@ -311,37 +287,25 @@ export default function App() {
     );
   }
 
-  function handleEnterLocalPreview() {
-    try {
-      localStorage.setItem('pebble-local-session', '1');
-    } catch {
-      // ignore
-    }
-    setUser({
-      id: LOCAL_USER_ID,
-      email: 'studio@pebble.local',
-      mode: 'local',
-    });
-  }
-
   async function handleSignOut() {
-    if (user?.mode === 'supabase' && supabase) {
+    if (supabase) {
       await supabase.auth.signOut();
-    } else {
-      try {
-        localStorage.removeItem('pebble-local-session');
-      } catch {
-        // ignore
-      }
-      setUser(null);
     }
+    setUser(null);
   }
 
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center">
-        <div className="flex items-center gap-3 text-[var(--md-sys-color-on-surface-variant)]">
-          <Loader2 className="w-5 h-5 animate-spin text-[var(--md-sys-color-primary)]" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 text-[var(--md-sys-color-on-surface-variant)]"
+        >
+          <Loader2
+            className="w-5 h-5 animate-spin text-[var(--md-sys-color-primary)]"
+            aria-hidden="true"
+          />
           <span className="m3-body-medium">Loading workspace...</span>
         </div>
       </div>
@@ -356,7 +320,6 @@ export default function App() {
         configError={supabaseConfigError}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-        onEnterLocalPreview={handleEnterLocalPreview}
       />
     );
   }
@@ -365,7 +328,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex">
-      {/* Left Sidebar: M3 Navigation Drawer / Rail */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-[var(--md-sys-color-primary)] focus:text-[var(--md-sys-color-on-primary)] m3-label-large"
+      >
+        Skip to main content
+      </a>
+
       <NavigationDrawer
         collapsed={drawerCollapsed}
         mobileOpen={mobileDrawerOpen}
@@ -397,7 +366,6 @@ export default function App() {
         onSignOut={() => void handleSignOut()}
       />
 
-      {/* Right Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         <TopAppBar
           searchQuery={searchQuery}
@@ -407,8 +375,7 @@ export default function App() {
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-28">
-          {/* Contextual View Title & Active Filters Bar */}
+        <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-28">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-baseline gap-3">
@@ -434,7 +401,7 @@ export default function App() {
                       type="button"
                       onClick={() => handleToggleTag(tag)}
                       aria-label={`Remove tag filter ${tag}`}
-                      className="h-7 px-2.5 rounded-[8px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[8px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-medium inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>#{tag}</span>
                       <X className="w-3 h-3" aria-hidden="true" />
@@ -451,28 +418,39 @@ export default function App() {
                   setSearchQuery('');
                   setSelectedTags([]);
                 }}
-                className="h-9 px-4 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-4 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap"
               >
                 Reset filters
               </button>
             )}
           </div>
 
-          {/* Content States: Loading / Error / Empty / Populated */}
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="rounded-[16px] bg-[var(--md-sys-color-surface-container-low)] overflow-hidden animate-pulse"
-                >
-                  <div className="h-48 bg-[var(--md-sys-color-surface-container-high)]" />
-                  <div className="p-4 space-y-2.5">
-                    <div className="h-4 w-3/4 rounded bg-[var(--md-sys-color-surface-container-high)]" />
-                    <div className="h-3 w-full rounded bg-[var(--md-sys-color-surface-container-high)]" />
+            <div className="space-y-5" role="status" aria-live="polite">
+              <div className="flex items-center gap-2.5 text-[var(--md-sys-color-on-surface-variant)]">
+                <Loader2
+                  className="w-4 h-4 animate-spin text-[var(--md-sys-color-primary)]"
+                  aria-hidden="true"
+                />
+                <span className="m3-body-medium">Loading your bookmarks and collections...</span>
+              </div>
+              <div
+                aria-hidden="true"
+                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+              >
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="rounded-[16px] bg-[var(--md-sys-color-surface-container-low)] overflow-hidden"
+                  >
+                    <div className="h-48 bg-[var(--md-sys-color-surface-container-high)]" />
+                    <div className="p-4 space-y-2.5">
+                      <div className="h-4 w-3/4 rounded bg-[var(--md-sys-color-surface-container-high)]" />
+                      <div className="h-3 w-full rounded bg-[var(--md-sys-color-surface-container-high)]" />
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           ) : error ? (
             <div
@@ -486,7 +464,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void reload()}
-                className="h-10 px-5 rounded-full bg-[var(--md-sys-color-on-error-container)] text-[var(--md-sys-color-error-container)] m3-label-large inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full bg-[var(--md-sys-color-on-error-container)] text-[var(--md-sys-color-error-container)] m3-label-large inline-flex items-center gap-2 cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
                 <span>Retry</span>
@@ -514,7 +492,7 @@ export default function App() {
                     setSearchQuery('');
                     setSelectedTags([]);
                   }}
-                  className="h-10 px-6 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
                 >
                   Clear filters
                 </button>
@@ -526,7 +504,7 @@ export default function App() {
                     setCaptureInitialTab('link');
                     setCaptureOpen(true);
                   }}
-                  className="h-10 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large inline-flex items-center gap-2 hover:opacity-95 m3-state-layer cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large inline-flex items-center gap-2 hover:opacity-95 m3-state-layer cursor-pointer"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                   <span>Capture first item</span>
@@ -553,7 +531,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* Prominent M3 Extended FAB ("+ Capture") */}
       <button
         type="button"
         onClick={() => {
@@ -561,13 +538,13 @@ export default function App() {
           setCaptureInitialTab('link');
           setCaptureOpen(true);
         }}
-        className="fixed bottom-6 right-6 z-30 h-14 pl-4 pr-5 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-3)] hover:brightness-95 dark:hover:brightness-110 active:scale-[0.98] inline-flex items-center gap-3 m3-label-large font-semibold m3-state-layer cursor-pointer whitespace-nowrap"
+        style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+        className="fixed right-6 z-30 h-14 pl-4 pr-5 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-3)] hover:brightness-95 dark:hover:brightness-110 active:scale-[0.98] inline-flex items-center gap-3 m3-label-large font-semibold m3-state-layer cursor-pointer whitespace-nowrap"
       >
         <Plus className="w-5 h-5 shrink-0" aria-hidden="true" />
         <span>Capture</span>
       </button>
 
-      {/* Dialogs & Snackbar */}
       <CaptureDialog
         open={captureOpen}
         initialTab={captureInitialTab}

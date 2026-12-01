@@ -8,36 +8,14 @@ import type {
   Item,
   UpdateItemInput,
 } from '../types/models';
-import { LOCAL_USER_ID, SEED_COLLECTIONS, SEED_ITEMS } from '../data/seedData';
 import { buildMediaStoragePath } from '../utils/url';
 import type { CompressedImageResult } from '../utils/imageCompress';
-
-const LOCAL_ITEMS_KEY = 'pebble-local-items-v1';
-const LOCAL_COLLECTIONS_KEY = 'pebble-local-collections-v1';
 
 interface UseWorkspaceDataOptions {
   supabase: SupabaseClient | null;
   user: AppUser | null;
   onItemSynced: (item: Item) => void;
   onNotify: (message: string) => void;
-}
-
-function readLocalStore<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeLocalStore<T>(key: string, value: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
 }
 
 export function useWorkspaceData({
@@ -51,14 +29,13 @@ export function useWorkspaceData({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Track IDs created locally in this browser tab so realtime INSERT echoes
-  // don't falsely trigger the "New item synced" external notification.
+  // Deduplicate realtime INSERT echoes created by this tab so only external saves trigger the sync snackbar.
   const localCreatedIdsRef = useRef<Set<string>>(new Set());
   const onItemSyncedRef = useRef(onItemSynced);
   onItemSyncedRef.current = onItemSynced;
 
   const loadData = useCallback(async () => {
-    if (!user) {
+    if (!user || !supabase) {
       setCollections([]);
       setItems([]);
       setLoading(false);
@@ -67,18 +44,6 @@ export function useWorkspaceData({
 
     setLoading(true);
     setError(null);
-
-    if (user.mode === 'local' || !supabase) {
-      const storedCollections = readLocalStore<Collection[]>(
-        LOCAL_COLLECTIONS_KEY,
-        SEED_COLLECTIONS
-      );
-      const storedItems = readLocalStore<Item[]>(LOCAL_ITEMS_KEY, SEED_ITEMS);
-      setCollections(storedCollections);
-      setItems(storedItems);
-      setLoading(false);
-      return;
-    }
 
     try {
       const [colRes, itemRes] = await Promise.all([
@@ -114,59 +79,14 @@ export function useWorkspaceData({
   }, [supabase, user]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  // Persist local mode changes to localStorage
   useEffect(() => {
-    if (user?.mode === 'local' && !loading) {
-      writeLocalStore(LOCAL_COLLECTIONS_KEY, collections);
-    }
-  }, [collections, user, loading]);
-
-  useEffect(() => {
-    if (user?.mode === 'local' && !loading) {
-      writeLocalStore(LOCAL_ITEMS_KEY, items);
-    }
-  }, [items, user, loading]);
-
-  // Subscribe to Supabase Realtime (postgres_changes) on items and collections
-  useEffect(() => {
-    if (!user) return;
-
-    if (user.mode === 'local' || !supabase) {
-      const handleExternalSync = (event: Event) => {
-        const custom = event as CustomEvent<Partial<Item>>;
-        const detail = custom.detail;
-        if (!detail || !detail.title) return;
-        const now = new Date().toISOString();
-        const syncedItem: Item = {
-          id: detail.id || `synced-${Date.now()}`,
-          user_id: LOCAL_USER_ID,
-          collection_id: detail.collection_id ?? null,
-          type: detail.type ?? 'link',
-          url: detail.url ?? null,
-          title: detail.title,
-          description: detail.description ?? null,
-          cover_image_url: detail.cover_image_url ?? null,
-          tags: Array.isArray(detail.tags) ? detail.tags : [],
-          is_favorite: Boolean(detail.is_favorite),
-          deleted_at: null,
-          created_at: detail.created_at || now,
-          updated_at: now,
-        };
-        setItems((prev) => [syncedItem, ...prev.filter((i) => i.id !== syncedItem.id)]);
-        onItemSyncedRef.current(syncedItem);
-      };
-
-      window.addEventListener('pebble:external-sync', handleExternalSync);
-      return () => {
-        window.removeEventListener('pebble:external-sync', handleExternalSync);
-      };
-    }
+    if (!user || !supabase) return;
 
     const channel = supabase
-      .channel(`pebble-realtime-${user.id}`)
+      .channel(`strato-realtime-${user.id}`)
       .on(
         'postgres_changes',
         {
@@ -248,30 +168,13 @@ export function useWorkspaceData({
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
   }, [supabase, user]);
 
   const createCollection = useCallback(
     async (input: CreateCollectionInput): Promise<Collection> => {
-      if (!user) throw new Error('Not signed in');
-      const now = new Date().toISOString();
-
-      if (user.mode === 'local' || !supabase) {
-        const created: Collection = {
-          id: `col-${crypto.randomUUID()}`,
-          user_id: user.id,
-          parent_id: input.parent_id,
-          name: input.name.trim(),
-          icon: input.icon,
-          color: input.color,
-          created_at: now,
-          updated_at: now,
-        };
-        setCollections((prev) => [...prev, created]);
-        onNotify(`Collection "${created.name}" created`);
-        return created;
-      }
+      if (!user || !supabase) throw new Error('Sign in to create a collection.');
 
       const { data, error: insertError } = await supabase
         .from('collections')
@@ -298,22 +201,7 @@ export function useWorkspaceData({
 
   const deleteCollection = useCallback(
     async (collectionId: string) => {
-      if (!user) return;
-
-      if (user.mode === 'local' || !supabase) {
-        setCollections((prev) =>
-          prev
-            .filter((c) => c.id !== collectionId)
-            .map((c) => (c.parent_id === collectionId ? { ...c, parent_id: null } : c))
-        );
-        setItems((prev) =>
-          prev.map((i) =>
-            i.collection_id === collectionId ? { ...i, collection_id: null } : i
-          )
-        );
-        onNotify('Collection deleted');
-        return;
-      }
+      if (!user || !supabase) return;
 
       const { error: delError } = await supabase
         .from('collections')
@@ -322,7 +210,11 @@ export function useWorkspaceData({
         .eq('user_id', user.id);
 
       if (delError) throw delError;
-      setCollections((prev) => prev.filter((c) => c.id !== collectionId));
+      setCollections((prev) =>
+        prev
+          .filter((c) => c.id !== collectionId)
+          .map((c) => (c.parent_id === collectionId ? { ...c, parent_id: null } : c))
+      );
       setItems((prev) =>
         prev.map((i) =>
           i.collection_id === collectionId ? { ...i, collection_id: null } : i
@@ -335,11 +227,7 @@ export function useWorkspaceData({
 
   const uploadMediaImage = useCallback(
     async (compressed: CompressedImageResult): Promise<string> => {
-      if (!user) throw new Error('Not signed in');
-
-      if (user.mode === 'local' || !supabase) {
-        return compressed.dataUrl;
-      }
+      if (!user || !supabase) throw new Error('Sign in to upload media.');
 
       const storagePath = buildMediaStoragePath(user.id, compressed.fileName);
       const { error: uploadError } = await supabase.storage
@@ -363,30 +251,7 @@ export function useWorkspaceData({
 
   const createItem = useCallback(
     async (input: CreateItemInput): Promise<Item> => {
-      if (!user) throw new Error('Not signed in');
-      const now = new Date().toISOString();
-
-      if (user.mode === 'local' || !supabase) {
-        const created: Item = {
-          id: `item-${crypto.randomUUID()}`,
-          user_id: user.id,
-          collection_id: input.collection_id,
-          type: input.type,
-          url: input.url,
-          title: input.title.trim(),
-          description: input.description?.trim() || null,
-          cover_image_url: input.cover_image_url,
-          tags: input.tags,
-          is_favorite: input.is_favorite,
-          deleted_at: null,
-          created_at: now,
-          updated_at: now,
-        };
-        localCreatedIdsRef.current.add(created.id);
-        setItems((prev) => [created, ...prev]);
-        onNotify('Saved to board');
-        return created;
-      }
+      if (!user || !supabase) throw new Error('Sign in to save items.');
 
       const { data, error: insertError } = await supabase
         .from('items')
@@ -421,7 +286,7 @@ export function useWorkspaceData({
 
   const updateItem = useCallback(
     async (itemId: string, patch: UpdateItemInput): Promise<void> => {
-      if (!user) return;
+      if (!user || !supabase) return;
       const now = new Date().toISOString();
 
       setItems((prev) =>
@@ -429,10 +294,6 @@ export function useWorkspaceData({
           item.id === itemId ? { ...item, ...patch, updated_at: now } : item
         )
       );
-
-      if (user.mode === 'local' || !supabase) {
-        return;
-      }
 
       const { error: updateError } = await supabase
         .from('items')
@@ -457,15 +318,10 @@ export function useWorkspaceData({
 
   const softDeleteItem = useCallback(
     async (itemId: string) => {
-      if (!user) return;
+      if (!user || !supabase) return;
       const now = new Date().toISOString();
 
       setItems((prev) => prev.filter((item) => item.id !== itemId));
-
-      if (user.mode === 'local' || !supabase) {
-        onNotify('Item moved to trash');
-        return;
-      }
 
       const { error: delError } = await supabase
         .from('items')

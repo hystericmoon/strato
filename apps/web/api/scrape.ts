@@ -1,4 +1,4 @@
-import { scrapeUrlMetadata } from '../src/lib/scraper';
+import { scrapeUrlMetadata } from '../src/lib/scraper.ts';
 
 interface ServerlessRequest {
   method?: string;

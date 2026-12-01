@@ -83,7 +83,6 @@ export function ItemDetailDialog({
         aria-labelledby="item-detail-title"
         className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto m3-scroll rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] shadow-[var(--md-sys-elevation-3)] border border-[var(--md-sys-color-outline-variant)]/50 grid grid-cols-1 lg:grid-cols-12"
       >
-        {/* Left Media Pane (when cover exists) */}
         {safeCover && (
           <div className="lg:col-span-7 bg-[var(--md-sys-color-surface-container-lowest)] flex items-center justify-center p-4 lg:p-6 lg:rounded-l-[28px] overflow-hidden">
             <img
@@ -95,7 +94,6 @@ export function ItemDetailDialog({
           </div>
         )}
 
-        {/* Right Details & Edit Form */}
         <div
           className={`${
             safeCover ? 'lg:col-span-5' : 'lg:col-span-12'
@@ -116,7 +114,7 @@ export function ItemDetailDialog({
                 type="button"
                 onClick={onClose}
                 aria-label="Close detail dialog"
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer shrink-0"
+                className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -127,7 +125,7 @@ export function ItemDetailDialog({
                 href={safeHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="h-10 px-4 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] m3-label-large inline-flex items-center gap-2 hover:opacity-90 m3-state-layer max-w-full"
+                className="min-h-[44px] sm:min-h-[40px] px-4 rounded-full bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] m3-label-large inline-flex items-center gap-2 hover:opacity-90 m3-state-layer max-w-full"
               >
                 <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">Open {domain || 'link'}</span>
@@ -203,7 +201,7 @@ export function ItemDetailDialog({
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
                   placeholder="design, architecture, color"
-                  className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+                  className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
                 />
               </div>
             </form>
@@ -216,13 +214,16 @@ export function ItemDetailDialog({
                 onClick={() => setIsFavorite((prev) => !prev)}
                 aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 aria-pressed={isFavorite}
-                className={`w-10 h-10 rounded-full flex items-center justify-center m3-state-layer cursor-pointer ${
+                className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center m3-state-layer cursor-pointer ${
                   isFavorite
                     ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]'
                     : 'text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
+                <Heart
+                  className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
               </button>
               <button
                 type="button"
@@ -231,7 +232,7 @@ export function ItemDetailDialog({
                   onClose();
                 }}
                 aria-label={`Delete ${item.title}`}
-                className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer cursor-pointer"
+                className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-error)] hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer cursor-pointer"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -241,7 +242,7 @@ export function ItemDetailDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 px-4 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] px-4 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
               >
                 Cancel
               </button>
@@ -249,7 +250,7 @@ export function ItemDetailDialog({
                 type="submit"
                 form="item-edit-form"
                 disabled={saving}
-                className="h-10 px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
               >
                 {saving ? 'Saving...' : 'Save changes'}
               </button>

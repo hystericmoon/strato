@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ArrowRight, Bookmark, Lock, Mail, Moon, Sun } from 'lucide-react';
+import { Bookmark, Lock, Mail, Moon, Sun } from 'lucide-react';
 import type { ThemeMode } from '../types/models';
 
 interface AuthScreenProps {
@@ -9,7 +9,6 @@ interface AuthScreenProps {
   configError?: string | null;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onEnterLocalPreview: () => void;
 }
 
 export function AuthScreen({
@@ -18,7 +17,6 @@ export function AuthScreen({
   configError = null,
   theme,
   onToggleTheme,
-  onEnterLocalPreview,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -44,7 +42,8 @@ export function AuthScreen({
 
     if (!supabase || !isSupabaseConfigured) {
       setErrorMessage(
-        'Supabase environment variables are not configured yet. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or use Local Preview below.'
+        configError ||
+          'Supabase environment variables are not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to sign in.'
       );
       return;
     }
@@ -81,19 +80,26 @@ export function AuthScreen({
 
   return (
     <div className="min-h-screen bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between gap-8">
+      <a
+        href="#auth-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2.5 focus:rounded-full focus:bg-[var(--md-sys-color-primary)] focus:text-[var(--md-sys-color-on-primary)] m3-label-large"
+      >
+        Skip to sign in
+      </a>
+
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-6">
         <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
           <span className="w-9 h-9 rounded-[12px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center">
             <Bookmark className="w-4 h-4" aria-hidden="true" />
           </span>
-          <span className="m3-title-large text-[var(--md-sys-color-on-surface)]">Pebble</span>
+          <span className="m3-title-large text-[var(--md-sys-color-on-surface)]">Strato</span>
         </div>
 
         <button
           type="button"
           onClick={onToggleTheme}
           aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-          className="h-10 px-4 rounded-full bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface-variant)] m3-label-large inline-flex items-center gap-2 m3-state-layer cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 rounded-full bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container-high)] active:scale-[0.98] text-[var(--md-sys-color-on-surface-variant)] m3-label-large inline-flex items-center gap-2 m3-state-layer whitespace-nowrap shrink-0"
         >
           {theme === 'dark' ? (
             <>
@@ -109,33 +115,40 @@ export function AuthScreen({
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-6 pb-12 pt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Visual Editorial Preview Column */}
+      <main
+        id="auth-main"
+        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pb-12 pt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+      >
         <section className="lg:col-span-7 space-y-6">
           <div className="space-y-3 max-w-xl">
             <h1 className="m3-headline-medium text-[var(--md-sys-color-on-surface)]">
               Bookmarks and visual references, organized in one quiet space.
             </h1>
             <p className="m3-body-large text-[var(--md-sys-color-on-surface-variant)]">
-              Collect links with automatic metadata extraction, compress and store moodboard
-              imagery, and sync across devices in real time.
+              Save links with automatic page metadata, compress moodboard imagery into private
+              storage, and keep every device updated in real time.
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 max-w-2xl h-[320px] sm:h-[370px]">
+          <div className="hidden sm:grid sm:grid-cols-3 gap-4 max-w-2xl sm:h-[360px]">
             <div className="rounded-[16px] overflow-hidden bg-[var(--md-sys-color-surface-container-low)] h-full">
               <img
                 src="/src/assets/images/moodboard_brutalist_concrete_1796044087211.jpg"
-                alt="Board-formed concrete courtyard reference"
+                alt="Board-formed concrete courtyard study"
+                width={600}
+                height={800}
+                fetchPriority="high"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="grid grid-rows-2 gap-4 h-full">
+            <div className="grid grid-rows-2 gap-3 sm:gap-4 h-full">
               <div className="rounded-[16px] overflow-hidden bg-[var(--md-sys-color-surface-container-low)] h-full">
                 <img
                   src="/src/assets/images/moodboard_ceramic_vessels_1796044087914.jpg"
-                  alt="Matte stoneware ceramic vessels reference"
+                  alt="Matte stoneware ceramic vessels"
+                  width={800}
+                  height={600}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -143,7 +156,9 @@ export function AuthScreen({
               <div className="rounded-[16px] overflow-hidden bg-[var(--md-sys-color-surface-container-low)] h-full">
                 <img
                   src="/src/assets/images/moodboard_industrial_audio_1796044091290.jpg"
-                  alt="Anodized aluminum rotary audio controller reference"
+                  alt="Anodized aluminum rotary audio controller"
+                  width={800}
+                  height={600}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -152,7 +167,9 @@ export function AuthScreen({
             <div className="rounded-[16px] overflow-hidden bg-[var(--md-sys-color-surface-container-low)] h-full">
               <img
                 src="/src/assets/images/moodboard_swiss_typography_1796044086195.jpg"
-                alt="Swiss grid typography monograph reference"
+                alt="Swiss grid typography monograph"
+                width={600}
+                height={800}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
@@ -160,12 +177,11 @@ export function AuthScreen({
           </div>
         </section>
 
-        {/* M3 Auth Card */}
         <section className="lg:col-span-5">
-          <div className="rounded-[28px] bg-[var(--md-sys-color-surface-container-low)] p-8 space-y-6 border border-[var(--md-sys-color-outline-variant)]/50">
+          <div className="rounded-[28px] bg-[var(--md-sys-color-surface-container-low)] p-6 sm:p-8 space-y-6 border border-[var(--md-sys-color-outline-variant)]/55">
             <div className="space-y-1.5">
               <h2 className="m3-headline-small text-[var(--md-sys-color-on-surface)]">
-                {mode === 'signin' ? 'Sign in to Pebble' : 'Create your account'}
+                {mode === 'signin' ? 'Sign in to Strato' : 'Create your account'}
               </h2>
               <p className="m3-body-medium text-[var(--md-sys-color-on-surface-variant)]">
                 {mode === 'signin'
@@ -174,7 +190,6 @@ export function AuthScreen({
               </p>
             </div>
 
-            {/* Mode Segmented Toggle */}
             <div
               role="group"
               aria-label="Authentication mode"
@@ -187,7 +202,7 @@ export function AuthScreen({
                   setMode('signin');
                   setErrorMessage(null);
                 }}
-                className={`h-10 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] m3-label-large m3-state-layer whitespace-nowrap ${
                   mode === 'signin'
                     ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                     : 'bg-transparent text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
@@ -202,7 +217,7 @@ export function AuthScreen({
                   setMode('signup');
                   setErrorMessage(null);
                 }}
-                className={`h-10 m3-label-large border-l border-[var(--md-sys-color-outline)] m3-state-layer cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] m3-label-large border-l border-[var(--md-sys-color-outline)] m3-state-layer whitespace-nowrap ${
                   mode === 'signup'
                     ? 'bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]'
                     : 'bg-transparent text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]'
@@ -232,8 +247,8 @@ export function AuthScreen({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className="w-full h-12 pl-10 pr-4 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+                    placeholder="name@domain.com"
+                    className="w-full h-12 pl-10 pr-4 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
                   />
                 </div>
               </div>
@@ -257,8 +272,8 @@ export function AuthScreen({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full h-12 pl-10 pr-4 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+                    placeholder="At least 6 characters"
+                    className="w-full h-12 pl-10 pr-4 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
                   />
                 </div>
               </div>
@@ -283,43 +298,24 @@ export function AuthScreen({
 
               <button
                 type="submit"
-                disabled={submitting}
-                className="w-full h-11 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
+                disabled={submitting || !isSupabaseConfigured}
+                className="w-full min-h-[44px] rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large inline-flex items-center justify-center hover:opacity-95 active:scale-[0.99] disabled:opacity-55 m3-state-layer"
               >
-                <span>
-                  {submitting
-                    ? 'Please wait...'
-                    : mode === 'signin'
-                      ? 'Sign in'
-                      : 'Create account'}
-                </span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                {submitting
+                  ? 'Signing in...'
+                  : mode === 'signin'
+                    ? 'Sign in'
+                    : 'Create account'}
               </button>
             </form>
 
             {!isSupabaseConfigured && (
-              <div className="pt-4 border-t border-[var(--md-sys-color-outline-variant)] space-y-3">
-                {configError ? (
-                  <div
-                    role="alert"
-                    className="rounded-[12px] px-4 py-3 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] m3-body-small"
-                  >
-                    {configError}
-                  </div>
-                ) : (
-                  <p className="m3-body-small text-[var(--md-sys-color-on-surface-variant)]">
-                    Supabase credentials (<span className="font-mono-code">VITE_SUPABASE_URL</span> /{' '}
-                    <span className="font-mono-code">SUPABASE_URL</span>) are not set in this
-                    environment yet. You can explore the full workspace locally with browser storage.
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={onEnterLocalPreview}
-                  className="w-full h-10 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
-                >
-                  Continue in Local Preview
-                </button>
+              <div
+                role="alert"
+                className="rounded-[12px] px-4 py-3 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] m3-body-small"
+              >
+                {configError ||
+                  'Supabase credentials (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY) are required to sign in.'}
               </div>
             )}
           </div>

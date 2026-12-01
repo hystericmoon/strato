@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertTriangle,
   FileText,
@@ -78,7 +86,6 @@ export function CaptureDialog({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Reset form when dialog opens
   useEffect(() => {
     if (!open) return;
     setActiveTab(initialPastedFile ? 'image' : initialTab);
@@ -97,7 +104,6 @@ export function CaptureDialog({
     setSaving(false);
   }, [open, initialTab, initialPastedFile, defaultCollectionId]);
 
-  // Process globally pasted image if passed in
   useEffect(() => {
     if (open && initialPastedFile) {
       void handleImageFile(initialPastedFile);
@@ -105,7 +111,6 @@ export function CaptureDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialPastedFile]);
 
-  // Close on Escape
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -145,9 +150,7 @@ export function CaptureDialog({
       }
 
       setLastScrapedUrl(candidate);
-      if (payload.title && !title.trim()) {
-        setTitle(payload.title);
-      } else if (payload.title) {
+      if (payload.title) {
         setTitle(payload.title);
       }
       if (payload.description) {
@@ -211,7 +214,7 @@ export function CaptureDialog({
     if (file && file.type.startsWith('image/')) {
       void handleImageFile(file);
     } else {
-      setErrorMessage('Please drop a valid image file (PNG, JPEG, WebP, or GIF).');
+      setErrorMessage('Drop a valid image file (PNG, JPEG, WebP, or GIF).');
     }
   }
 
@@ -280,7 +283,6 @@ export function CaptureDialog({
       return;
     }
 
-    // Note tab
     if (!title.trim()) {
       setErrorMessage('Enter a title for your note.');
       return;
@@ -326,7 +328,6 @@ export function CaptureDialog({
         aria-labelledby="capture-dialog-title"
         className="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto m3-scroll rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] p-6 sm:p-7 shadow-[var(--md-sys-elevation-3)] border border-[var(--md-sys-color-outline-variant)]/50"
       >
-        {/* Header */}
         <div className="flex items-center justify-between gap-4 mb-5">
           <div>
             <h2 id="capture-dialog-title" className="m3-headline-small">
@@ -340,13 +341,12 @@ export function CaptureDialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer shrink-0"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* M3 Segmented Mode Tabs */}
         <div
           role="tablist"
           aria-label="Capture type"
@@ -371,7 +371,7 @@ export function CaptureDialog({
                   setActiveTab(tab.id);
                   setErrorMessage(null);
                 }}
-                className={`h-10 inline-flex items-center justify-center gap-2 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-[40px] inline-flex items-center justify-center gap-2 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap ${
                   idx > 0 ? 'border-l border-[var(--md-sys-color-outline)]' : ''
                 } ${
                   active
@@ -387,7 +387,6 @@ export function CaptureDialog({
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {/* LINK TAB */}
           {activeTab === 'link' && (
             <div className="space-y-3">
               <div className="space-y-1.5">
@@ -410,7 +409,7 @@ export function CaptureDialog({
                       }
                     }}
                     placeholder="https://example.com/article?utm_source=..."
-                    className="flex-1 h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+                    className="flex-1 h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
                   />
                   <button
                     type="button"
@@ -443,7 +442,6 @@ export function CaptureDialog({
                 )}
               </div>
 
-              {/* Duplicate Warning */}
               {duplicateItem && (
                 <div
                   role="alert"
@@ -470,7 +468,6 @@ export function CaptureDialog({
                 </div>
               )}
 
-              {/* Scraped Cover Image Preview */}
               {coverImageUrl && isSafeDisplayUrl(coverImageUrl) && (
                 <div className="relative rounded-[14px] overflow-hidden bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline-variant)]">
                   <img
@@ -484,7 +481,7 @@ export function CaptureDialog({
                     type="button"
                     onClick={() => setCoverImageUrl(null)}
                     aria-label="Remove cover preview"
-                    className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer"
+                    className="absolute top-2 right-2 w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -493,7 +490,6 @@ export function CaptureDialog({
             </div>
           )}
 
-          {/* IMAGE TAB */}
           {activeTab === 'image' && (
             <div className="space-y-3">
               <div
@@ -523,7 +519,10 @@ export function CaptureDialog({
 
                 {compressing ? (
                   <div className="py-6 flex flex-col items-center gap-2 text-[var(--md-sys-color-on-surface-variant)]">
-                    <Loader2 className="w-6 h-6 animate-spin text-[var(--md-sys-color-primary)]" />
+                    <Loader2
+                      className="w-6 h-6 animate-spin text-[var(--md-sys-color-primary)]"
+                      aria-hidden="true"
+                    />
                     <p className="m3-body-medium">Compressing image (max 1600px, 80% WebP/JPEG)...</p>
                   </div>
                 ) : compressedImage ? (
@@ -568,7 +567,7 @@ export function CaptureDialog({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="h-10 px-5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
                     >
                       Choose image
                     </button>
@@ -578,7 +577,6 @@ export function CaptureDialog({
             </div>
           )}
 
-          {/* Shared Fields: Title, Description, Collection, Tags, Favorite */}
           <div className="space-y-1.5">
             <label
               htmlFor="capture-title"
@@ -598,7 +596,7 @@ export function CaptureDialog({
                     ? 'Give this visual reference a title'
                     : 'Note title'
               }
-              className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+              className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
             />
           </div>
 
@@ -619,7 +617,7 @@ export function CaptureDialog({
                   ? 'Write down design observations, quotes, or reminders...'
                   : 'Optional summary or visual note'
               }
-              className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)] resize-y"
+              className="w-full px-3.5 py-2.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)] resize-y"
             />
           </div>
 
@@ -659,7 +657,7 @@ export function CaptureDialog({
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
                 placeholder="architecture, typography, m3"
-                className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-outline)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+                className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
               />
             </div>
           </div>
@@ -673,13 +671,12 @@ export function CaptureDialog({
             </div>
           )}
 
-          {/* Footer Actions */}
-          <div className="pt-2 flex items-center justify-between gap-3">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setIsFavorite((prev) => !prev)}
               aria-pressed={isFavorite}
-              className={`h-10 px-4 rounded-full inline-flex items-center gap-2 m3-label-large border m3-state-layer cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[40px] px-4 rounded-full inline-flex items-center gap-2 m3-label-large border m3-state-layer cursor-pointer ${
                 isFavorite
                   ? 'bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] border-transparent'
                   : 'bg-transparent text-[var(--md-sys-color-on-surface-variant)] border-[var(--md-sys-color-outline-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
@@ -696,14 +693,14 @@ export function CaptureDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving || compressing}
-                className="h-10 px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
+                className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
               >
                 {saving ? 'Saving...' : 'Save item'}
               </button>

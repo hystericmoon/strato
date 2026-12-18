@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { focusAfterRemoval } from '../lib/focus';
 import { ExternalLink, FileText, Globe, Heart, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { getDomain, isSafeDisplayUrl, type Collection, type Item } from '@strato/shared';
 
@@ -49,14 +50,10 @@ function CompactRow({
   return (
     <li
       data-testid="compact-list-row"
-      className="group px-3.5 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 hover:bg-[var(--bg-subtle)]/75 ui-transition"
+      className="group relative px-3.5 sm:px-4 py-3 flex items-center gap-3 sm:gap-4 hover:bg-[var(--bg-subtle)]/75 ui-transition"
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-label={`Open ${item.title}`}
-        className="w-12 h-9 rounded-md overflow-hidden bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0"
-      >
+      {/* Thumbnail is decorative here: the adjacent title names the row. */}
+      <div className="w-12 h-9 rounded-md overflow-hidden bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
         {safeCover ? (
           <img
             src={safeCover}
@@ -76,13 +73,19 @@ function CompactRow({
         ) : (
           <Globe className="w-4 h-4 text-[var(--text-muted)]" aria-hidden="true" />
         )}
-      </button>
+      </div>
 
       <div className="flex-1 min-w-0">
-        <button type="button" onClick={onSelect} className="text-left max-w-full block">
-          <p className="text-sm font-semibold text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] ui-transition">
+        {/* Stretched button: the ::after covers the whole row so the row is one tab stop. */}
+        <button
+          type="button"
+          data-item-open={item.id}
+          onClick={onSelect}
+          className="text-left max-w-full block min-h-6 after:absolute after:inset-0 after:content-['']"
+        >
+          <span className="block text-sm font-semibold text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] ui-transition">
             {item.title}
-          </p>
+          </span>
         </button>
 
         <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] min-w-0 mt-0.5">
@@ -113,15 +116,11 @@ function CompactRow({
         {formatDate(item.created_at)}
       </span>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="relative z-10 flex items-center gap-1 shrink-0">
         <button
           type="button"
           onClick={onToggleFavorite}
-          aria-label={
-            item.is_favorite
-              ? `Remove ${item.title} from favorites`
-              : `Add ${item.title} to favorites`
-          }
+          aria-label={`Favorite ${item.title}`}
           aria-pressed={item.is_favorite}
           className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition"
         >
@@ -138,7 +137,7 @@ function CompactRow({
             href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open external link for ${item.title}`}
+            aria-label={`Open ${item.title} website (opens in new tab)`}
             className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition"
           >
             <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -171,8 +170,8 @@ export function CompactListView({
       data-testid="compact-list"
       className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] overflow-hidden"
     >
-      <ul className="divide-y divide-[var(--border-subtle)]">
-        {items.map((item) => (
+      <ul role="list" aria-label="Saved items" className="divide-y divide-[var(--border-subtle)]">
+        {items.map((item, index) => (
           <CompactRow
             key={item.id}
             item={item}
@@ -182,7 +181,10 @@ export function CompactListView({
             }
             onSelect={() => onSelectItem(item)}
             onToggleFavorite={() => onToggleFavorite(item)}
-            onDelete={() => onDeleteItem(item.id)}
+            onDelete={() => {
+              focusAfterRemoval((items[index + 1] ?? items[index - 1])?.id);
+              onDeleteItem(item.id);
+            }}
           />
         ))}
       </ul>

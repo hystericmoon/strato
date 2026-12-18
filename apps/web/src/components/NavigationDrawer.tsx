@@ -24,6 +24,7 @@ import type {
 } from '@strato/shared';
 import type { AppUser, ThemeMode } from '../types/ui';
 import { CollectionIcon } from './CollectionIcon';
+import { ModalDialog } from './ModalDialog';
 import { StratoMark } from './StratoMark';
 
 interface NavigationDrawerProps {
@@ -71,13 +72,15 @@ export function NavigationDrawer({
 }: NavigationDrawerProps) {
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
+  // The modal drawer only exists below the lg breakpoint; close it if the viewport grows past it.
   useEffect(() => {
     if (!mobileOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseMobile();
+    const query = window.matchMedia('(min-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) onCloseMobile();
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
   }, [mobileOpen, onCloseMobile]);
 
   function toggleExpand(id: string) {
@@ -100,15 +103,17 @@ export function NavigationDrawer({
     { id: 'unsorted', label: 'Unsorted', count: quickCounts.unsorted, icon: Inbox },
   ];
 
-  function renderCollectionNode(node: CollectionNode) {
+  function renderCollectionNode(node: CollectionNode, idPrefix: string) {
     const isActive = selectedCollectionId === node.id;
     const hasChildren = node.children.length > 0;
     const isExpanded = !collapsedIds.has(node.id);
     // Keep depth-0 icons aligned on the exact 10px rail used by quick scopes and headings
     const paddingLeft = 10 + node.depth * 16;
 
+    const childrenId = `${idPrefix}-col-${node.id}-children`;
+
     return (
-      <div key={node.id}>
+      <li key={node.id}>
         <div
           className={`group flex items-center rounded-lg pr-1.5 border ui-transition ${
             isActive
@@ -143,6 +148,7 @@ export function NavigationDrawer({
               }}
               aria-label={isExpanded ? `Collapse ${node.name}` : `Expand ${node.name}`}
               aria-expanded={isExpanded}
+              aria-controls={childrenId}
               className="w-11 h-11 sm:w-6 sm:h-6 rounded-md flex items-center justify-center shrink-0 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] ui-transition"
             >
               {isExpanded ? (
@@ -168,22 +174,22 @@ export function NavigationDrawer({
               onDeleteCollection(node.id);
             }}
             aria-label={`Delete collection ${node.name}`}
-            className="flex sm:hidden sm:group-hover:flex sm:group-focus-within:flex w-11 h-11 sm:w-6 sm:h-6 rounded-md items-center justify-center text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] ui-transition shrink-0"
+            className="flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100 w-11 h-11 sm:w-6 sm:h-6 rounded-md items-center justify-center text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] ui-transition shrink-0"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
 
         {hasChildren && isExpanded && (
-          <div className="mt-0.5 space-y-0.5">
-            {node.children.map((child) => renderCollectionNode(child))}
-          </div>
+          <ul id={childrenId} role="list" className="mt-0.5 space-y-0.5">
+            {node.children.map((child) => renderCollectionNode(child, idPrefix))}
+          </ul>
         )}
-      </div>
+      </li>
     );
   }
 
-  const drawerInner = (isRail: boolean) => (
+  const drawerInner = (isRail: boolean, idPrefix: string) => (
     <div className="h-full flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] border-r border-[var(--border-subtle)]">
       <div
         className={`h-14 px-3 border-b border-[var(--border-subtle)] flex items-center ${
@@ -211,7 +217,6 @@ export function NavigationDrawer({
         <button
           type="button"
           onClick={onToggleCollapse}
-          aria-expanded={!isRail}
           aria-label={isRail ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
           className="hidden lg:flex w-8 h-8 rounded-md items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition"
         >
@@ -298,11 +303,14 @@ export function NavigationDrawer({
         </nav>
 
         {!isRail ? (
-          <section aria-label="Collections" className="space-y-1.5">
+          <nav aria-labelledby={`${idPrefix}-collections-title`} className="space-y-1.5">
             <div className="px-2.5 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
+              <p
+                id={`${idPrefix}-collections-title`}
+                className="text-xs font-semibold text-[var(--text-secondary)]"
+              >
                 Collections
-              </h2>
+              </p>
               <button
                 type="button"
                 onClick={() => onOpenNewCollection(null)}
@@ -318,11 +326,11 @@ export function NavigationDrawer({
                 No collections yet. Create one to group related bookmarks.
               </p>
             ) : (
-              <div className="space-y-0.5">
-                {collectionTree.map((node) => renderCollectionNode(node))}
-              </div>
+              <ul role="list" className="space-y-0.5">
+                {collectionTree.map((node) => renderCollectionNode(node, idPrefix))}
+              </ul>
             )}
-          </section>
+          </nav>
         ) : (
           <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col items-center">
             <button
@@ -338,16 +346,21 @@ export function NavigationDrawer({
 
         {!isRail && (
           <section
-            aria-label="Tags"
+            aria-labelledby={`${idPrefix}-tags-title`}
             className="space-y-2.5 pt-4 border-t border-[var(--border-subtle)]"
           >
             <div className="px-2.5 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-[var(--text-secondary)]">Tags</h2>
+              <p
+                id={`${idPrefix}-tags-title`}
+                className="text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Tags
+              </p>
               {selectedTags.length > 0 && (
                 <button
                   type="button"
                   onClick={() => selectedTags.forEach((t) => onToggleTag(t))}
-                  className="text-xs font-medium text-[var(--accent)] hover:underline"
+                  className="min-h-6 px-1 text-xs font-medium text-[var(--accent)] hover:underline"
                 >
                   Clear ({selectedTags.length})
                 </button>
@@ -466,28 +479,22 @@ export function NavigationDrawer({
     <>
       <aside
         aria-label="Workspace navigation"
+        data-testid="desktop-drawer"
         className={`hidden lg:block shrink-0 h-screen sticky top-0 transition-[width] duration-200 ${
           collapsed ? 'w-[68px]' : 'w-[252px]'
         }`}
       >
-        {drawerInner(collapsed)}
+        {drawerInner(collapsed, 'side')}
       </aside>
 
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
-          <button
-            type="button"
-            aria-label="Close navigation backdrop"
-            onClick={onCloseMobile}
-            className="fixed inset-0 bg-[var(--scrim)] !cursor-default"
-          />
-          <aside
-            aria-label="Mobile navigation"
-            className="relative z-10 w-[290px] max-w-[85vw] h-full shadow-xl"
-          >
-            {drawerInner(false)}
-          </aside>
-        </div>
+        <ModalDialog
+          onClose={onCloseMobile}
+          label="Workspace navigation"
+          className="lg:hidden m-0 mr-auto h-dvh max-h-none w-[290px] max-w-[85vw] shadow-xl"
+        >
+          {drawerInner(false, 'mobile')}
+        </ModalDialog>
       )}
     </>
   );

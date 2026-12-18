@@ -14,6 +14,13 @@ interface TopAppBarProps {
   onOpenCapture: () => void;
 }
 
+/** Platform-aware label for the search shortcut (the handler accepts both keys). */
+function useShortcutLabel(): string {
+  const isApple =
+    typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || '');
+  return isApple ? '⌘K' : 'Ctrl K';
+}
+
 export function TopAppBar({
   searchInputRef,
   searchQuery,
@@ -25,6 +32,7 @@ export function TopAppBar({
   onOpenMobileDrawer,
   onOpenCapture,
 }: TopAppBarProps) {
+  const shortcutLabel = useShortcutLabel();
   return (
     <header className="sticky top-0 z-20 bg-[var(--bg-canvas)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
       <div className="px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 sm:gap-4">
@@ -33,6 +41,7 @@ export function TopAppBar({
             type="button"
             onClick={onOpenMobileDrawer}
             aria-label="Open navigation menu"
+            aria-haspopup="dialog"
             className="min-h-[44px] px-3 rounded-lg inline-flex items-center gap-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] active:scale-[0.98] text-sm font-medium ui-transition whitespace-nowrap"
           >
             <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -41,7 +50,7 @@ export function TopAppBar({
         </div>
 
         <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 min-w-0 sm:max-w-xl">
-          <div className="relative flex items-center">
+          <div role="search" aria-label="Library" className="relative flex items-center">
             <Search
               className="w-4 h-4 absolute left-3 text-[var(--text-muted)] pointer-events-none"
               aria-hidden="true"
@@ -53,10 +62,13 @@ export function TopAppBar({
               ref={searchInputRef}
               id="workspace-search"
               type="search"
+              aria-keyshortcuts="Control+K Meta+K"
+              autoComplete="off"
+              spellCheck={false}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search items, domains, or #tags..."
-              className="w-full min-w-0 h-11 sm:h-9 pl-9 pr-11 sm:pr-14 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm border border-[var(--border-input)] focus:border-[var(--accent)] ui-transition"
+              className="w-full min-w-0 h-11 sm:h-9 pl-9 pr-11 sm:pr-16 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm border border-[var(--border-input)] focus:border-[var(--accent)] ui-transition"
             />
             {searchQuery ? (
               <button
@@ -72,7 +84,7 @@ export function TopAppBar({
                 aria-hidden="true"
                 className="hidden sm:inline-flex items-center gap-0.5 absolute right-2 px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono-code text-[11px] text-[var(--text-muted)] pointer-events-none"
               >
-                ⌘K
+                {shortcutLabel}
               </kbd>
             )}
           </div>

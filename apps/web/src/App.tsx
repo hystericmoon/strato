@@ -103,8 +103,15 @@ export default function App() {
   }, [viewMode]);
 
   const showSnackbar = useCallback(
-    (message: string, actionLabel?: string, onAction?: () => void, durationMs = 4500) => {
-      setSnackbar({ id: Date.now(), message, actionLabel, onAction, durationMs });
+    (message: string, actionLabel?: string, onAction?: () => void, durationMs?: number) => {
+      // Messages that offer an action (Undo, View) stay longer so keyboard and screen-reader users can reach them.
+      setSnackbar({
+        id: Date.now(),
+        message,
+        actionLabel,
+        onAction,
+        durationMs: durationMs ?? (actionLabel ? 10000 : 5000),
+      });
     },
     []
   );
@@ -198,8 +205,7 @@ export default function App() {
           void restoreItem(itemId).catch((err) =>
             showSnackbar(err instanceof Error ? err.message : 'Unable to restore item.')
           );
-        },
-        6000
+        }
       );
     },
     [softDeleteItem, restoreItem, showSnackbar]
@@ -225,8 +231,7 @@ export default function App() {
           void restoreCollection(point).catch((err) =>
             showSnackbar(err instanceof Error ? err.message : 'Unable to restore collection.')
           );
-        },
-        6000
+        }
       );
     },
     [deleteCollection, restoreCollection, selectedCollectionId, showSnackbar]
@@ -468,7 +473,7 @@ export default function App() {
           onOpenCapture={openCaptureModal}
         />
 
-        <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-16">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-16">
           <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1.5 min-w-0">
               <div className="flex items-baseline gap-2.5 flex-wrap">
@@ -476,6 +481,7 @@ export default function App() {
                   {activeHeading}
                 </h1>
                 <span
+                  role="status"
                   data-testid="visible-item-count"
                   className="font-mono-code text-xs tabular-nums text-[var(--text-muted)]"
                 >
@@ -504,7 +510,7 @@ export default function App() {
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div
-                role="tablist"
+                role="group"
                 aria-label="Filter by item type"
                 className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
               >
@@ -514,8 +520,7 @@ export default function App() {
                     <button
                       key={tab.id}
                       type="button"
-                      role="tab"
-                      aria-selected={active}
+                      aria-pressed={active}
                       onClick={() => setTypeFilter(tab.id)}
                       className={`min-h-[44px] sm:min-h-[30px] px-3.5 sm:px-3 rounded-md text-xs font-medium ui-transition whitespace-nowrap ${
                         active

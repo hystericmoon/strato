@@ -1,4 +1,4 @@
-import type { Item } from '../types/models';
+import type { Item } from './models.ts';
 
 const UTM_PREFIX = 'utm_';
 
@@ -88,9 +88,6 @@ export function isSafeDisplayUrl(url: string | null | undefined): boolean {
   const trimmed = url.trim();
   if (!trimmed) return false;
 
-  if (trimmed.startsWith('/src/assets/') || trimmed.startsWith('/assets/')) {
-    return true;
-  }
   if (trimmed.startsWith('blob:')) {
     return true;
   }
@@ -139,30 +136,4 @@ export function getDomain(url: string | null | undefined): string {
   } catch {
     return '';
   }
-}
-
-/**
- * Sanitizes an uploaded file name so storage object keys stay clean and safe.
- */
-export function sanitizeFilename(filename: string): string {
-  const base = filename.split(/[/\\]/).pop() || 'upload.webp';
-  const cleaned = base
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '');
-  return cleaned || 'upload.webp';
-}
-
-/**
- * Builds the exact Supabase Storage media object path required:
- * `${userId}/${timestamp}-${sanitizedFilename}`
- */
-export function buildMediaStoragePath(
-  userId: string,
-  filename: string,
-  timestamp: number = Date.now()
-): string {
-  return `${userId}/${timestamp}-${sanitizeFilename(filename)}`;
 }

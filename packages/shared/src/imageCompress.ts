@@ -75,10 +75,35 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export type OutputFormat = 'image/webp' | 'image/png' | 'image/jpeg';
+
+/** True if any pixel in RGBA data is not fully opaque. */
+export function hasTransparency(rgba: Uint8ClampedArray | Uint8Array): boolean {
+  for (let i = 3; i < rgba.length; i += 4) {
+    if (rgba[i] < 255) return true;
+  }
+  return false;
+}
+
+/**
+ * Picks the fallback format when the browser could not encode WebP.
+ * Transparent images must stay lossless-with-alpha (PNG); JPEG would flatten them to black.
+ */
+export function fallbackFormat(hasAlpha: boolean): OutputFormat {
+  return hasAlpha ? 'image/png' : 'image/jpeg';
+}
+
+const EXTENSIONS: Record<OutputFormat, string> = {
+  'image/webp': 'webp',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+};
+
 /**
  * Compresses an uploaded or clipboard-pasted image client-side using HTML5 Canvas:
  * - Max dimension: 1600px (preserving aspect ratio)
- * - Encodes to WebP at 80% quality, falling back to JPEG at 80% if WebP isn't supported.
+ * - Prefers WebP at 80% quality (keeps alpha). If the browser cannot encode WebP,
+ *   falls back to PNG when the image has transparency, otherwise JPEG.
  */
 export async function compressImageClientSide(
   file: File | Blob,
@@ -91,7 +116,7 @@ export async function compressImageClientSide(
   canvas.width = width;
   canvas.height = height;
 
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) {
     throw new Error('Canvas 2D context is unavailable.');
   }
@@ -100,12 +125,13 @@ export async function compressImageClientSide(
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, 0, width, height);
 
-  let mimeType = 'image/webp';
-  let blob = await canvasToBlob(canvas, 'image/webp', QUALITY);
+  let mimeType: OutputFormat = 'image/webp';
+  let blob = await canvasToBlob(canvas, mimeType, QUALITY);
 
-  if (!blob || blob.type !== 'image/webp') {
-    mimeType = 'image/jpeg';
-    blob = await canvasToBlob(canvas, 'image/jpeg', QUALITY);
+  if (!blob || blob.type !== mimeType) {
+    const alpha = hasTransparency(ctx.getImageData(0, 0, width, height).data);
+    mimeType = fallbackFormat(alpha);
+    blob = await canvasToBlob(canvas, mimeType, QUALITY);
   }
 
   if (!blob) {
@@ -114,12 +140,11 @@ export async function compressImageClientSide(
 
   const rawName = preferredName || (file instanceof File && file.name ? file.name : 'pasted-image');
   const stem = rawName.replace(/\.[^.]+$/, '') || 'image';
-  const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
   const dataUrl = await blobToDataUrl(blob);
 
   return {
     blob,
-    fileName: `${stem}.${ext}`,
+    fileName: `${stem}.${EXTENSIONS[mimeType]}`,
     mimeType,
     width,
     height,

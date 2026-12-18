@@ -10,5 +10,5 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types src/*.test.ts"
   },
-  "devDependencies": { "typescript": "^5.9.0" }
+  "devDependencies": { "@types/node": "^22.14.0", "typescript": "^5.9.0" }
 }

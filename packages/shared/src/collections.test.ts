@@ -6,8 +6,8 @@ import {
   computeTagStats,
   filterItems,
   parseTagsInput,
-} from './collections';
-import type { Collection, Item } from '../types/models';
+} from './collections.ts';
+import type { Collection, Item } from './models.ts';
 
 const collections: Collection[] = [
   {
@@ -19,6 +19,8 @@ const collections: Collection[] = [
     color: '#1a5c8a',
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
+    deleted_at: null,
+    rev: 1,
   },
   {
     id: 'c-nordic',
@@ -29,6 +31,8 @@ const collections: Collection[] = [
     color: '#2d6a4f',
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
+    deleted_at: null,
+    rev: 1,
   },
   {
     id: 'c-design',
@@ -39,6 +43,8 @@ const collections: Collection[] = [
     color: '#68587a',
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
+    deleted_at: null,
+    rev: 1,
   },
 ];
 
@@ -51,12 +57,15 @@ const items: Item[] = [
     url: null,
     title: 'Fjord Timber Cabin',
     description: 'Charred larch cantilevered studio.',
-    cover_image_url: '/src/assets/images/cabin.jpg',
+    image_url: null,
+    media_path: 'u1/1-cabin.webp',
     tags: ['architecture', 'nordic'],
     is_favorite: true,
     deleted_at: null,
     created_at: '2026-11-10T10:00:00Z',
     updated_at: '2026-11-10T10:00:00Z',
+    source: 'web',
+    rev: 1,
   },
   {
     id: 'i2',
@@ -66,12 +75,15 @@ const items: Item[] = [
     url: 'https://archdaily.example/brutalist',
     title: 'Board-Formed Concrete Study',
     description: 'Courtyard light and shadow monograph.',
-    cover_image_url: null,
+    image_url: null,
+    media_path: null,
     tags: ['architecture', 'concrete'],
     is_favorite: false,
     deleted_at: null,
     created_at: '2026-11-12T10:00:00Z',
     updated_at: '2026-11-12T10:00:00Z',
+    source: 'web',
+    rev: 1,
   },
   {
     id: 'i3',
@@ -81,12 +93,15 @@ const items: Item[] = [
     url: null,
     title: 'Material 3 Tonal Elevation Notes',
     description: 'Use surfaceContainerLow for cards and surfaceContainerHigh for search.',
-    cover_image_url: null,
+    image_url: null,
+    media_path: null,
     tags: ['m3', 'tokens'],
     is_favorite: true,
     deleted_at: null,
     created_at: '2026-11-15T10:00:00Z',
     updated_at: '2026-11-15T10:00:00Z',
+    source: 'web',
+    rev: 1,
   },
 ];
 
@@ -142,6 +157,15 @@ test('filterItems filters by parent collection including descendants, tags, and 
     byTag.map((i) => i.id),
     ['i1']
   );
+});
+
+test('buildCollectionTree ignores soft-deleted collections', () => {
+  const withDeleted: Collection[] = [
+    ...collections,
+    { ...collections[0], id: 'c-gone', name: 'Gone', deleted_at: '2026-11-20T00:00:00Z' },
+  ];
+  const tree = buildCollectionTree(withDeleted, items);
+  assert.equal(tree.some((c) => c.id === 'c-gone'), false);
 });
 
 test('parseTagsInput normalizes and deduplicates comma-separated tags', () => {

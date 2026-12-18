@@ -6,21 +6,34 @@ About 15 minutes. You need Node 22+, a free [Supabase](https://supabase.com) acc
 
 1. supabase.com → **New project**. Name it `strato`, pick the region closest to you, save the database password somewhere safe.
 2. Wait for it to finish provisioning (~2 min).
-3. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key**. Both are safe to ship in clients; access is enforced by the database rules.
-   Never put the `service_role` / secret key in any app.
+3. **Project Settings → API Keys**: copy the **Project URL** and the **publishable key** (`sb_publishable_…`). Both are safe to ship in clients; access is enforced by the database rules. The apps' `*_ANON_KEY` variables take this key.
+   Never put the **secret key** (`sb_secret_…`) in any app, Vercel or chat: it bypasses every rule.
 
 > Free projects pause after ~7 days without traffic. Un-pause from the dashboard; no data is lost.
 
 ## 2. Push the database and the edge function
 
-From the repo root:
+For automation (CI, Claude) use a **scoped personal access token**: Account → Access tokens → Generate token, resource **Project → strato**, expiry ~30 days. Grant only:
+
+| Section | Item | Level |
+|---|---|---|
+| Project | Project settings | Read and write |
+| Database | Database | Read and write |
+| Database | Migrations | Read and write |
+| Application services | API keys, API key secrets | Read only |
+| Application services | Auth config | Read and write |
+| Application services | Edge Functions | Read and write |
+
+Tokens can't be edited: to change access, delete and recreate. A project-scoped token can't list projects or run `supabase whoami`, so always pass the project ref.
+
+From the repo root (Supabase CLI v3):
 
 ```bash
-npx supabase login
+export SUPABASE_ACCESS_TOKEN=sbp_...
 ```
 
 ```bash
-npx supabase link --project-ref <your-project-ref>
+npx supabase link --remote=<your-project-ref>
 ```
 
 The project ref is the `xxxx` in `https://xxxx.supabase.co`.
@@ -29,13 +42,15 @@ The project ref is the `xxxx` in `https://xxxx.supabase.co`.
 npx supabase db push
 ```
 
+`db push` connects with the database password (`SUPABASE_DB_PASSWORD`). Without it, paste `supabase/migrations/*.sql` into the dashboard **SQL editor** in order.
+
 This creates the `collections` and `items` tables, the row-level security rules, the private `media` storage bucket and its policies, and enables realtime for both tables.
 
 ```bash
-npx supabase functions deploy scrape
+npx supabase functions deploy scrape --remote=<your-project-ref> --use-api
 ```
 
-This deploys the link-preview function. It only answers signed-in users.
+This deploys the link-preview function (`--use-api` bundles on Supabase's side, so no Docker). It only answers signed-in users. In a non-interactive run the CLI asks for confirmation: add `--yes`.
 
 **Check it worked:** Dashboard → **Table Editor** shows `collections` and `items` with a shield icon (RLS on). **Storage** shows a `media` bucket marked *Private*. **Edge Functions** lists `scrape`.
 
@@ -59,6 +74,17 @@ Each app reads the same two values. Copy the example file and fill it in; the re
 ```bash
 cp apps/web/.env.example apps/web/.env && cp apps/extension/.env.example apps/extension/.env && cp apps/android/.env.example apps/android/.env
 ```
+
+## 4b. Host the web app (Vercel)
+
+The web app is a static Vite build; no server.
+
+1. Vercel → **Add New → Project** → import the repo.
+2. **Root Directory**: `apps/web`. Framework: Vite (detected). Vercel installs from the repo root, so `@strato/shared` resolves.
+3. Env vars for **Production and Preview**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable key).
+4. Supabase → **Authentication → URL Configuration**: Site URL = the production URL; add `https://*-<team>.vercel.app/**` to Redirect URLs so preview deploys can confirm sign-ups.
+
+Vercel Hobby is non-commercial only; for a paid product use Pro or Cloudflare Pages.
 
 ## 5. Run
 

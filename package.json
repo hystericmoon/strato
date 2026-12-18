@@ -1,0 +1,10 @@
+{
+  "name": "strato",
+  "private": true,
+  "workspaces": ["packages/*", "apps/web", "apps/extension"],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  }
+}

@@ -1,0 +1,31 @@
+\set ON_ERROR_STOP 0
+grant select,insert,update,delete on public.collections, public.items to authenticated;
+grant usage on sequence public.change_rev to authenticated;
+insert into auth.users values ('11111111-1111-1111-1111-111111111111'),('22222222-2222-2222-2222-222222222222');
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+insert into collections(id,name) values ('aaaaaaaa-0000-0000-0000-000000000001','A');
+insert into collections(id,name,parent_id) values ('aaaaaaaa-0000-0000-0000-000000000002','A child','aaaaaaaa-0000-0000-0000-000000000001');
+insert into items(type,url,title,collection_id,media_path) values ('link','https://x.com','x','aaaaaaaa-0000-0000-0000-000000000001',null);
+select 'T1 rev set', rev>0 from items;
+insert into items(type,title) values ('link','no url');                                   -- expect fail
+insert into items(type,url,title) values ('link','javascript:alert(1)','x');               -- expect fail
+insert into items(type,title,media_path) values ('image','img','22222222-2222-2222-2222-222222222222/x.jpg'); -- expect fail: path not own
+select max(rev) as r0 from items \gset
+update items set title='y';
+select 'T2 rev bumped', rev > :r0 from items;
+update collections set deleted_at=now() where name='A';
+select 'T3 item released', collection_id is null from items;
+select 'T3 child released', parent_id is null from collections where name='A child';
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select 'T4 user2 sees', count(*) from items;
+update items set title='hacked'; 
+select 'T4 user2 updated rows (0 ok)';
+insert into items(type,url,title,collection_id) values ('link','https://y.com','y','aaaaaaaa-0000-0000-0000-000000000002'); -- expect fail: foreign collection
+insert into items(user_id,type,url,title) values ('11111111-1111-1111-1111-111111111111','link','https://y.com','spoof'); -- expect fail
+insert into collections(name,parent_id) values ('B','aaaaaaaa-0000-0000-0000-000000000002'); -- expect fail
+insert into items(type,url,title) values ('link','https://y.com','mine');
+update items set user_id='11111111-1111-1111-1111-111111111111';
+select 'T5 owner immutable', user_id='22222222-2222-2222-2222-222222222222' from items;
+set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+select 'T6 user1 count', count(*), bool_and(title='y') from items;

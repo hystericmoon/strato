@@ -82,6 +82,30 @@
     font-family: var(--font-body);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
+    /* Keep keyboard-focused elements clear of the sticky header and the snackbar (WCAG 2.4.11). */
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 6rem;
+  }
+
+  @media (max-width: 639px) {
+    html {
+      scroll-padding-top: 8.5rem;
+    }
+  }
+
+  /* Background must not scroll behind a modal dialog. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  /* The app draws its own clear button. */
+  input[type='search']::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  /* #main-content receives programmatic focus (skip link, focus fallback); no ring needed. */
+  main:focus {
+    outline: none;
   }
 
   .dark body {
@@ -189,5 +213,11 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* A spinner that never moves must still read as "busy": the adjacent text says so. */
+  .animate-spin {
+    animation: none !important;
   }
 }

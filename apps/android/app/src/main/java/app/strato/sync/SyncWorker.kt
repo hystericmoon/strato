@@ -40,6 +40,10 @@ class SyncWorker(
 
         private const val UNIQUE_SYNC_WORK = "strato_supabase_sync"
 
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_SYNC_WORK)
+        }
+
         fun enqueue(context: Context) {
             runCatching {
                 val constraints = Constraints.Builder()

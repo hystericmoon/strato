@@ -23,6 +23,9 @@ interface CollectionDao {
 
     @Query("DELETE FROM collections WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
+
+    @Query("DELETE FROM collections")
+    suspend fun deleteAll()
 }
 
 @Dao

@@ -83,9 +83,24 @@ class VaultRepository(
         supabaseClient.refreshSession()
     }
 
+    /**
+     * Signs out and removes this account's server-backed data from the device so the next account
+     * never sees it. Unsynced captures (PENDING/FAILED) stay: they were made on this device and are
+     * not recoverable from the server.
+     */
     suspend fun signOut() {
-        supabaseClient.signOut()
-        signedUrls.clear()
+        val userId = settingsDataStore.currentSettings().userId
+        SyncWorker.cancel(context)
+        syncMutex.withLock {
+            runCatching { supabaseClient.signOut() }
+            signedUrls.clear()
+            captureItemDao.clearSyncedItems()
+            collectionDao.deleteAll()
+            if (userId.isNotBlank()) {
+                settingsDataStore.setSyncCursor("collections", userId, 0L)
+                settingsDataStore.setSyncCursor("items", userId, 0L)
+            }
+        }
     }
 
     suspend fun createCollection(name: String, color: String? = null): Result<CollectionEntity> =

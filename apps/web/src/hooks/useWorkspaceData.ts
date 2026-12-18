@@ -383,7 +383,13 @@ export function useWorkspaceData({
         .select('*')
         .single();
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        // Don't leave an orphaned upload behind when the row never got created.
+        if (input.media_path) {
+          await supabase.storage.from(MEDIA_BUCKET).remove([input.media_path]).catch(() => {});
+        }
+        throw insertError;
+      }
       const created = normalizeItem(data);
       localCreatedIdsRef.current.add(created.id);
       setItems((prev) =>

@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read # needed by dorny/paths-filter on pull_request events
+
+jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      js: ${{ steps.filter.outputs.js }}
+      edge: ${{ steps.filter.outputs.edge }}
+      db: ${{ steps.filter.outputs.db }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            js:
+              - 'packages/**'
+              - 'apps/web/**'
+              - 'apps/extension/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - '.github/workflows/ci.yml'
+            edge:
+              - 'supabase/functions/**'
+              - '.github/workflows/ci.yml'
+            db:
+              - 'supabase/migrations/**'
+              - 'supabase/tests/**'
+              - '.github/scripts/check-db-tests.sh'
+              - '.github/workflows/ci.yml'
+            android:
+              - 'apps/android/**'
+              - '.github/workflows/ci.yml'
+
+  js:
+    name: Web and extension (typecheck, test, build)
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: dummy
+      WXT_SUPABASE_URL: https://example.supabase.co
+      WXT_SUPABASE_ANON_KEY: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build -w @strato/web -w @strato/extension
+
+  edge-functions:
+    name: Edge functions (Deno)
+    needs: changes
+    if: needs.changes.outputs.edge == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --allow-net=none supabase/functions/_shared/
+      - run: deno check supabase/functions/scrape/index.ts
+
+  database:
+    name: Database (migrations, RLS and triggers)
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply stubs and migrations
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/00_local_stubs.sql
+          for f in supabase/migrations/*.sql; do
+            echo "Applying $f"
+            psql -X -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Run RLS and trigger tests
+        # The test script sets ON_ERROR_STOP 0 and provokes errors on purpose,
+        # so psql's exit code is ignored and the output is asserted instead.
+        run: |
+          psql -X -f supabase/tests/01_rls_and_triggers.sql 2>&1 | tee db-test-output.txt
+          .github/scripts/check-db-tests.sh db-test-output.txt 6
+
+  android:
+    name: Android (unit tests, debug build)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: apps/android/app/build/reports/
+          if-no-files-found: ignore

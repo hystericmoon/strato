@@ -1,0 +1,83 @@
+import { isTrustedSender, type Message, type StateResponse } from './messages';
+import type { Storage } from './storage';
+import { importChromeBookmarks, runIncrementalSync, saveCurrentTab, type SyncContext } from './sync-engine';
+import type { SessionSummary } from './types';
+import { errorMessage } from './util';
+
+export interface AuthApi {
+  signIn(email: string, password: string): Promise<SessionSummary>;
+  signOut(): Promise<void>;
+  getSession(): Promise<SessionSummary | null>;
+  refresh(): Promise<SessionSummary>;
+}
+
+export interface HandlerDeps {
+  /** Lazily built: throws when Supabase is not configured. */
+  getContext(): SyncContext & { api: SyncContext['api'] & AuthApi };
+  storage: Storage;
+  configured: boolean;
+}
+
+export async function dispatchMessage(message: Message, deps: HandlerDeps): Promise<unknown> {
+  const { storage } = deps;
+  if (message.type === 'GET_STATE') {
+    const [config, state] = await Promise.all([storage.getConfig(), storage.getSyncState()]);
+    let session: SessionSummary | null = null;
+    if (deps.configured) {
+      try {
+        session = await deps.getContext().api.getSession();
+      } catch {
+        session = null;
+      }
+    }
+    const response: StateResponse = {
+      ok: true,
+      config,
+      session,
+      configured: deps.configured,
+      syncState: {
+        last_synced_at: state.last_synced_at,
+        last_error: state.last_error,
+        last_summary: state.last_summary,
+        collections_cache: state.collections_cache,
+      },
+    };
+    return response;
+  }
+
+  const ctx = deps.getContext();
+  switch (message.type) {
+    case 'SYNC_NOW':
+      return runIncrementalSync(ctx, 'popup-sync');
+    case 'IMPORT_CHROME_BOOKMARKS':
+      return importChromeBookmarks(ctx);
+    case 'SAVE_CURRENT_TAB':
+      return saveCurrentTab(ctx, message.payload);
+    case 'SIGN_IN': {
+      const session = await ctx.api.signIn(String(message.email ?? '').trim(), String(message.password ?? ''));
+      return { ok: true, session };
+    }
+    case 'SIGN_OUT':
+      await ctx.api.signOut();
+      await storage.resetSyncState();
+      return { ok: true };
+    case 'REFRESH_SESSION':
+      return { ok: true, session: await ctx.api.refresh() };
+    default:
+      return { ok: false, error: `Unknown message type: ${(message as { type?: string })?.type}` };
+  }
+}
+
+/** Build the `runtime.onMessage` listener. Rejects anything that is not one of our own extension pages. */
+export function createMessageListener(deps: HandlerDeps, opts: { runtimeId?: string; baseUrl?: string } = {}) {
+  return (message: unknown, sender: Parameters<typeof isTrustedSender>[0], sendResponse: (r: unknown) => void): boolean => {
+    if (!isTrustedSender(sender, opts.runtimeId, opts.baseUrl)) {
+      sendResponse({ ok: false, error: 'Untrusted sender.' });
+      return false;
+    }
+    dispatchMessage(message as Message, deps)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: errorMessage(err) }));
+    return true;
+  };
+}

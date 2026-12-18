@@ -137,7 +137,7 @@ function createEmptyState(): PersistedState {
     supabaseAnonKey: bakedEnv.supabaseAnonKey,
     syncIntervalMinutes: 10,
     rootFolderName: 'Strato Sphere',
-    theme: 'light',
+    theme: 'dark',
   };
 
   const syncState: SyncState = {

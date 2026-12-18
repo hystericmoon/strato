@@ -43,28 +43,53 @@ export function TopBar({
 
   return (
     <header
-      className="sticky top-0 z-30 border-b"
+      className="sticky top-0 z-30 border-b backdrop-blur-md"
       style={{
-        backgroundColor: 'var(--md-sys-color-surface)',
-        borderColor: 'var(--md-sys-color-outline-variant)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 86%, transparent)',
+        borderColor: 'var(--border-subtle)',
       }}
     >
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
         <button
           type="button"
           onClick={() => handleNavClick('popup')}
-          className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-lg font-bold tracking-tight sm:min-h-0"
+          className="inline-flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap text-[15px] font-semibold tracking-tight sm:min-h-0"
           style={{
             fontFamily: 'var(--font-display)',
-            color: 'var(--md-sys-color-on-surface)',
+            color: 'var(--text-primary)',
           }}
         >
-          Strato Sphere
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            className="shrink-0"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="7.5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="10.2"
+              ry="3.8"
+              stroke="var(--accent)"
+              strokeWidth="1.6"
+              transform="rotate(-24 12 12)"
+            />
+          </svg>
+          <span>Strato Sphere</span>
         </button>
 
         <nav
           aria-label="Primary sections"
-          className="hidden items-center gap-6 md:flex"
+          className="hidden items-center gap-7 md:flex"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -74,19 +99,17 @@ export function TopBar({
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative shrink-0 whitespace-nowrap py-2 text-sm font-medium transition-colors"
+                className="relative shrink-0 whitespace-nowrap py-4 text-[13.5px] font-medium transition-colors hover:text-[var(--text-primary)]"
                 style={{
-                  color: isActive
-                    ? 'var(--md-sys-color-primary)'
-                    : 'var(--md-sys-color-on-surface-variant)',
+                  color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
                 {item.label}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-0.5 rounded-full"
-                    style={{ backgroundColor: 'var(--md-sys-color-primary)' }}
+                    className="absolute inset-x-0 bottom-0 h-[2px]"
+                    style={{ backgroundColor: 'var(--text-primary)' }}
                   />
                 )}
               </button>
@@ -99,9 +122,9 @@ export function TopBar({
             type="button"
             onClick={onDownloadZip}
             disabled={downloadingZip}
-            className="m3-btn-filled inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-4 text-sm font-semibold disabled:opacity-60 sm:h-10 sm:min-h-0"
+            className="ds-btn-primary inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap px-3.5 text-xs font-semibold disabled:opacity-60 sm:h-8 sm:min-h-0"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{downloadingZip ? 'Packing...' : 'Download ZIP'}</span>
           </button>
 
@@ -111,7 +134,7 @@ export function TopBar({
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-nav-menu"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="m3-btn-outlined inline-flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold md:hidden"
+            className="ds-btn-ghost inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-semibold md:hidden"
           >
             {mobileMenuOpen ? (
               <X className="h-4 w-4" aria-hidden="true" />
@@ -129,8 +152,8 @@ export function TopBar({
           aria-label="Mobile sections"
           className="border-t px-4 py-3 md:hidden"
           style={{
-            backgroundColor: 'var(--md-sys-color-surface-container-low)',
-            borderColor: 'var(--md-sys-color-outline-variant)',
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
           }}
         >
           <div className="flex flex-col gap-1">
@@ -142,19 +165,20 @@ export function TopBar({
                   type="button"
                   onClick={() => handleNavClick(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className="flex min-h-11 w-full items-center justify-between rounded-2xl px-4 text-left text-sm font-semibold transition-colors"
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg px-3.5 text-left text-sm font-medium transition-colors"
                   style={{
-                    backgroundColor: isActive
-                      ? 'var(--md-sys-color-secondary-container)'
-                      : 'transparent',
-                    color: isActive
-                      ? 'var(--md-sys-color-on-secondary-container)'
-                      : 'var(--md-sys-color-on-surface)',
+                    backgroundColor: isActive ? 'var(--bg-surface-elevated)' : 'transparent',
+                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   <span>{item.label}</span>
                   {isActive && (
-                    <span className="text-xs font-medium">Current</span>
+                    <span
+                      className="font-mono text-[11px]"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      Current
+                    </span>
                   )}
                 </button>
               );

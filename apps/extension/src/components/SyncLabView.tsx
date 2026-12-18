@@ -18,7 +18,10 @@ interface SyncLabViewProps {
     file: File,
     title?: string
   ) => Promise<{ ok: boolean; path?: string; dimensions?: string; error?: string }>;
-  onAddRemoteCollection: (name: string, parentId: string | null) => Promise<{ ok: boolean; error?: string }>;
+  onAddRemoteCollection: (
+    name: string,
+    parentId: string | null
+  ) => Promise<{ ok: boolean; error?: string }>;
   onAddRemoteLink: (
     title: string,
     url: string,
@@ -187,162 +190,175 @@ export function SyncLabView({
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Media Upload &amp; Supabase Sync</h1>
-        <p
-          className="mt-1 text-sm"
-          style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-        >
-          Compress and upload images to your Supabase{' '}
+    <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">
+      <div className="max-w-2xl">
+        <h1 className="text-[clamp(1.75rem,3vw,2.35rem)] font-semibold leading-[1.15] tracking-[-0.03em]">
+          Media Upload and Supabase Sync
+        </h1>
+        <p className="mt-2.5 text-[15px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          Compress images to 1600px WebP or JPEG for your Supabase{' '}
           <code className="font-mono text-xs">media</code> bucket and manage live{' '}
           <code className="font-mono text-xs">collections</code> and{' '}
-          <code className="font-mono text-xs">items</code> rows.
+          <code className="font-mono text-xs">items</code> records.
         </p>
       </div>
 
-      {/* Section 1: Real Image Compression & Upload (<= 1600px JPEG/WebP) */}
-      <section
-        aria-label="Media Bucket Image Uploader"
-        className="m3-surface-low rounded-[28px] border p-6"
-        style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
-      >
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      {/* Section 1: Real Image Compression & Upload */}
+      <section aria-label="Media Bucket Image Uploader" className="ds-panel overflow-hidden rounded-2xl">
+        <div
+          className="flex flex-wrap items-baseline justify-between gap-3 border-b px-5 py-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div>
-            <h2 className="text-base font-bold">Upload Image to Supabase Media Bucket</h2>
-            <p
-              className="text-xs"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-            >
-              Compresses images to max 1600px WebP/JPEG, uploads to{' '}
+            <h2 className="text-sm font-semibold tracking-tight">
+              Upload Image to Supabase Media Bucket
+            </h2>
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Scales images to 1600px max edge, uploads to{' '}
               <code className="font-mono">media/${'{user_id}'}/${'{timestamp}'}-filename</code>, and
-              inserts a <code className="font-mono">type = &apos;image&apos;</code> row into{' '}
-              <code className="font-mono">items</code>.
+              inserts a <code className="font-mono">type = &apos;image&apos;</code> item row.
             </p>
           </div>
-          <span
-            className="font-mono text-xs tabular-nums"
-            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-          >
+          <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
             {imageItems.length} media items
           </span>
         </div>
 
-        {imgStatus && (
-          <div
-            role="status"
-            className="mb-4 flex items-start gap-2 rounded-2xl px-4 py-3 text-xs"
-            style={{
-              backgroundColor:
-                imgStatus.kind === 'error'
-                  ? 'var(--md-sys-color-error-container)'
-                  : 'var(--md-sys-color-success-container)',
-              color:
-                imgStatus.kind === 'error'
-                  ? 'var(--md-sys-color-on-error-container)'
-                  : 'var(--md-sys-color-on-success-container)',
-            }}
-          >
-            {imgStatus.kind === 'error' ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span className="font-mono">{imgStatus.text}</span>
-          </div>
-        )}
-
-        <form
-          onSubmit={handleImageUploadSubmit}
-          noValidate
-          className="grid grid-cols-1 items-end gap-4 rounded-2xl p-4 md:grid-cols-[1fr_1fr_auto]"
-          style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
-        >
-          <div>
-            <label
-              htmlFor="media-file-input"
-              className="mb-1.5 block text-xs font-semibold"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+        <div className="p-5">
+          {imgStatus && (
+            <div
+              role="status"
+              className="mb-4 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs"
+              style={{
+                backgroundColor:
+                  imgStatus.kind === 'error' ? 'var(--status-error-bg)' : 'var(--status-success-bg)',
+                borderColor:
+                  imgStatus.kind === 'error'
+                    ? 'var(--status-error-border)'
+                    : 'var(--status-success-border)',
+                color:
+                  imgStatus.kind === 'error' ? 'var(--status-error-fg)' : 'var(--status-success-fg)',
+              }}
             >
-              Image File (PNG, JPG, WebP)
-            </label>
-            <input
-              ref={fileInputRef}
-              id="media-file-input"
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="m3-pill-input block h-10 w-full cursor-pointer px-3.5 py-2 text-xs file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-semibold"
-            />
-          </div>
+              {imgStatus.kind === 'error' ? (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="font-mono">{imgStatus.text}</span>
+            </div>
+          )}
 
-          <div>
-            <label
-              htmlFor="media-title-input"
-              className="mb-1.5 block text-xs font-semibold"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-            >
-              Item Title (optional)
-            </label>
-            <input
-              id="media-title-input"
-              type="text"
-              value={imageTitle}
-              onChange={(e) => setImageTitle(e.target.value)}
-              placeholder="Reference caption"
-              className="m3-pill-input h-10 w-full px-4 text-xs"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={uploading}
-            className="m3-btn-tonal inline-flex min-h-11 items-center justify-center gap-2 px-5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
+          <form
+            onSubmit={handleImageUploadSubmit}
+            noValidate
+            className="grid grid-cols-1 items-end gap-4 md:grid-cols-[1fr_1fr_auto]"
           >
-            {uploading ? (
-              <>
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Compressing &amp; Uploading...</span>
-              </>
-            ) : (
-              <>
-                <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Compress &amp; Upload to Strato Sphere</span>
-              </>
-            )}
-          </button>
-        </form>
+            <div>
+              <label
+                htmlFor="media-file-input"
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Image File (PNG, JPG, WebP)
+              </label>
+              <input
+                ref={fileInputRef}
+                id="media-file-input"
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="ds-input block h-10 w-full px-3 py-2 text-xs file:mr-3 file:border-0 file:bg-transparent file:text-xs file:font-semibold"
+              />
+            </div>
 
-        {/* Uploaded Media Log */}
+            <div>
+              <label
+                htmlFor="media-title-input"
+                className="mb-1.5 block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Item Title (optional)
+              </label>
+              <input
+                id="media-title-input"
+                type="text"
+                value={imageTitle}
+                onChange={(e) => setImageTitle(e.target.value)}
+                placeholder="Reference caption"
+                className="ds-input h-10 w-full px-3 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={uploading}
+              className="ds-btn-primary inline-flex min-h-11 items-center justify-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
+            >
+              {uploading ? (
+                <>
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Compressing...</span>
+                </>
+              ) : (
+                <>
+                  <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Compress and Upload</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {selectedFile && (
+            <div
+              className="mt-3 flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <span>Selected: {selectedFile.name}</span>
+              <span aria-hidden="true">·</span>
+              <span>{(selectedFile.size / 1024).toFixed(1)} KB</span>
+              <span aria-hidden="true">·</span>
+              <span>{selectedFile.type || 'image'}</span>
+            </div>
+          )}
+        </div>
+
         {snapshot.mediaUploads.length > 0 && (
-          <div className="mt-5 overflow-x-auto">
+          <div
+            className="overflow-x-auto border-t px-5 py-3"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <table className="w-full text-left text-xs">
               <thead>
                 <tr
                   className="border-b"
                   style={{
-                    borderColor: 'var(--md-sys-color-outline-variant)',
-                    color: 'var(--md-sys-color-on-surface-variant)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
                   }}
                 >
-                  <th className="py-2 pr-4 font-semibold">Storage Path (media bucket)</th>
-                  <th className="py-2 pr-4 font-semibold">Dimensions</th>
-                  <th className="py-2 pr-4 font-semibold">Format</th>
-                  <th className="py-2 text-right font-semibold">Size</th>
+                  <th className="py-2.5 pr-4 font-medium">Storage Path (media bucket)</th>
+                  <th className="py-2.5 pr-4 font-medium">Dimensions</th>
+                  <th className="py-2.5 pr-4 font-medium">Format</th>
+                  <th className="py-2.5 text-right font-medium">Size</th>
                 </tr>
               </thead>
               <tbody
                 className="divide-y font-mono tabular-nums"
-                style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
+                style={{ borderColor: 'var(--border-subtle)' }}
               >
                 {snapshot.mediaUploads.map((upload) => (
-                  <tr key={upload.path}>
-                    <td className="py-2 pr-4">{upload.path}</td>
-                    <td className="py-2 pr-4">
-                      {upload.originalWidth}x{upload.originalHeight} to {upload.width}x{upload.height}
+                  <tr
+                    key={upload.path}
+                    className="transition-colors hover:bg-[var(--bg-surface-subtle)]"
+                  >
+                    <td className="py-2.5 pr-4">{upload.path}</td>
+                    <td className="py-2.5 pr-4">
+                      {upload.originalWidth}x{upload.originalHeight} to {upload.width}x
+                      {upload.height}
                     </td>
-                    <td className="py-2 pr-4">{upload.contentType}</td>
-                    <td className="py-2 text-right">{(upload.bytes / 1024).toFixed(1)} KB</td>
+                    <td className="py-2.5 pr-4">{upload.contentType}</td>
+                    <td className="py-2.5 text-right">{(upload.bytes / 1024).toFixed(1)} KB</td>
                   </tr>
                 ))}
               </tbody>
@@ -352,72 +368,81 @@ export function SyncLabView({
       </section>
 
       {/* Section 2: Live Supabase Tables & Incremental Sync */}
-      <section
-        aria-label="Supabase Collections and Items"
-        className="m3-surface-low rounded-[28px] border p-6"
-        style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
-      >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <section aria-label="Supabase Collections and Items" className="ds-panel overflow-hidden rounded-2xl">
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div>
-            <h2 className="text-base font-bold">Supabase Tables &amp; Incremental Sync</h2>
-            <p
-              className="text-xs"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-            >
-              Create or soft-delete rows in your live Supabase{' '}
-              <code className="font-mono">collections</code> and{' '}
-              <code className="font-mono">items</code> tables, then run incremental sync.
+            <h2 className="text-sm font-semibold tracking-tight">
+              Supabase Tables and Incremental Sync
+            </h2>
+            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Create or soft-delete rows in <code className="font-mono">collections</code> and{' '}
+              <code className="font-mono">items</code>, then run incremental sync.
             </p>
           </div>
           <button
             type="button"
             onClick={handleRunSync}
             disabled={syncing}
-            className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold whitespace-nowrap disabled:opacity-60 sm:h-10 sm:min-h-0"
+            className="ds-btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-9 sm:min-h-0"
           >
-            <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>{syncing ? 'Syncing...' : 'Run Incremental Sync'}</span>
           </button>
         </div>
 
         {syncStatus && (
-          <div
-            role="status"
-            className="mb-5 flex items-start gap-2 rounded-2xl px-4 py-3 text-xs"
-            style={{
-              backgroundColor:
-                syncStatus.kind === 'error'
-                  ? 'var(--md-sys-color-error-container)'
-                  : 'var(--md-sys-color-success-container)',
-              color:
-                syncStatus.kind === 'error'
-                  ? 'var(--md-sys-color-on-error-container)'
-                  : 'var(--md-sys-color-on-success-container)',
-            }}
-          >
-            {syncStatus.kind === 'error' ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>{syncStatus.text}</span>
+          <div className="px-5 pt-4">
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs"
+              style={{
+                backgroundColor:
+                  syncStatus.kind === 'error'
+                    ? 'var(--status-error-bg)'
+                    : 'var(--status-success-bg)',
+                borderColor:
+                  syncStatus.kind === 'error'
+                    ? 'var(--status-error-border)'
+                    : 'var(--status-success-border)',
+                color:
+                  syncStatus.kind === 'error'
+                    ? 'var(--status-error-fg)'
+                    : 'var(--status-success-fg)',
+              }}
+            >
+              {syncStatus.kind === 'error' ? (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{syncStatus.text}</span>
+            </div>
           </div>
         )}
 
-        {/* Quick Add Forms */}
-        <div className="mb-6 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+        {/* Quick Add Forms Separated by Hairlines */}
+        <div
+          className="grid grid-cols-1 divide-y border-b lg:grid-cols-2 lg:divide-x lg:divide-y-0"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-surface-subtle)',
+          }}
+        >
           <form
             onSubmit={handleCreateCollection}
             noValidate
-            className="flex flex-col justify-between gap-3 rounded-2xl p-4"
-            style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
+            className="flex flex-col justify-between gap-3.5 p-5"
+            style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="remote-col-name"
-                  className="mb-1 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   New Collection
                 </label>
@@ -427,15 +452,15 @@ export function SyncLabView({
                   value={newColName}
                   onChange={(e) => setNewColName(e.target.value)}
                   placeholder="Collection name"
-                  className="m3-pill-input h-10 w-full px-3.5 text-xs sm:h-9"
+                  className="ds-input h-10 w-full px-3 text-xs sm:h-9"
                   required
                 />
               </div>
               <div>
                 <label
                   htmlFor="remote-col-parent"
-                  className="mb-1 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   Parent Folder
                 </label>
@@ -443,7 +468,7 @@ export function SyncLabView({
                   id="remote-col-parent"
                   value={newColParent}
                   onChange={(e) => setNewColParent(e.target.value)}
-                  className="m3-pill-input h-10 w-full px-3 text-xs sm:h-9"
+                  className="ds-input h-10 w-full px-3 text-xs sm:h-9"
                 >
                   <option value="">Root ({snapshot.config.rootFolderName})</option>
                   {activeCollections.map((c) => (
@@ -457,7 +482,7 @@ export function SyncLabView({
             <div>
               <button
                 type="submit"
-                className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0"
+                className="ds-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap sm:h-8 sm:min-h-0"
               >
                 <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Collection</span>
@@ -468,15 +493,15 @@ export function SyncLabView({
           <form
             onSubmit={handleCreateLink}
             noValidate
-            className="flex flex-col justify-between gap-3 rounded-2xl p-4"
-            style={{ backgroundColor: 'var(--md-sys-color-surface)' }}
+            className="flex flex-col justify-between gap-3.5 p-5"
+            style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label
                   htmlFor="remote-link-title"
-                  className="mb-1 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   New Link
                 </label>
@@ -486,15 +511,15 @@ export function SyncLabView({
                   value={newLinkTitle}
                   onChange={(e) => setNewLinkTitle(e.target.value)}
                   placeholder="Title"
-                  className="m3-pill-input h-10 w-full px-3.5 text-xs sm:h-9"
+                  className="ds-input h-10 w-full px-3 text-xs sm:h-9"
                   required
                 />
               </div>
               <div>
                 <label
                   htmlFor="remote-link-url"
-                  className="mb-1 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   URL
                 </label>
@@ -504,15 +529,15 @@ export function SyncLabView({
                   value={newLinkUrl}
                   onChange={(e) => setNewLinkUrl(e.target.value)}
                   placeholder="https://example.com"
-                  className="m3-pill-input h-10 w-full px-3.5 font-mono text-xs sm:h-9"
+                  className="ds-input h-10 w-full px-3 font-mono text-xs sm:h-9"
                   required
                 />
               </div>
               <div>
                 <label
                   htmlFor="remote-link-col"
-                  className="mb-1 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  className="mb-1.5 block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
                 >
                   Collection
                 </label>
@@ -520,7 +545,7 @@ export function SyncLabView({
                   id="remote-link-col"
                   value={newLinkCol}
                   onChange={(e) => setNewLinkCol(e.target.value)}
-                  className="m3-pill-input h-10 w-full px-3 text-xs sm:h-9"
+                  className="ds-input h-10 w-full px-3 text-xs sm:h-9"
                 >
                   <option value="">Unsorted</option>
                   {activeCollections.map((c) => (
@@ -534,7 +559,7 @@ export function SyncLabView({
             <div>
               <button
                 type="submit"
-                className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-4 text-xs font-semibold whitespace-nowrap sm:h-9 sm:min-h-0"
+                className="ds-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-medium whitespace-nowrap sm:h-8 sm:min-h-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Add Link</span>
@@ -544,58 +569,66 @@ export function SyncLabView({
         </div>
 
         {/* Tables: Collections & Link Items */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div>
-            <h3 className="mb-2 text-xs font-semibold">
-              Supabase collections ({snapshot.collections.length})
-            </h3>
+        <div className="grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="p-5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h3 className="text-xs font-semibold">Supabase collections</h3>
+              <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {snapshot.collections.length} rows
+              </span>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr
                     className="border-b"
                     style={{
-                      borderColor: 'var(--md-sys-color-outline-variant)',
-                      color: 'var(--md-sys-color-on-surface-variant)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
                     }}
                   >
-                    <th className="py-2 pr-3 font-semibold">Name</th>
-                    <th className="py-2 pr-3 font-semibold">State</th>
-                    <th className="py-2 text-right font-semibold">Action</th>
+                    <th className="py-2 pr-3 font-medium">Name</th>
+                    <th className="py-2 pr-3 font-medium">State</th>
+                    <th className="py-2 text-right font-medium">Action</th>
                   </tr>
                 </thead>
-                <tbody
-                  className="divide-y"
-                  style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
-                >
+                <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
                   {snapshot.collections.length === 0 ? (
                     <tr>
                       <td
                         colSpan={3}
                         className="py-6 text-center"
-                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                        style={{ color: 'var(--text-secondary)' }}
                       >
                         No collections loaded yet. Sign in via Options and run Sync Now.
                       </td>
                     </tr>
                   ) : (
                     snapshot.collections.map((col) => (
-                      <tr key={col.id} className={col.deleted_at ? 'opacity-60' : ''}>
-                        <td className="py-2 pr-3 font-medium">
+                      <tr
+                        key={col.id}
+                        className={`transition-colors hover:bg-[var(--bg-surface-subtle)] ${
+                          col.deleted_at ? 'opacity-60' : ''
+                        }`}
+                      >
+                        <td className="py-2.5 pr-3 font-medium">
                           {col.name}
                           {col.parent_id ? (
                             <span
                               className="ml-1.5 font-mono text-[11px]"
-                              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                              style={{ color: 'var(--text-muted)' }}
                             >
                               / child
                             </span>
                           ) : null}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-[11px]">
+                        <td
+                          className="py-2.5 pr-3 font-mono text-[11px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
                           {col.deleted_at ? 'deleted_at set' : 'active'}
                         </td>
-                        <td className="py-2 text-right">
+                        <td className="py-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => handleToggleCol(col.id)}
@@ -604,11 +637,11 @@ export function SyncLabView({
                                 ? `Restore collection ${col.name}`
                                 : `Soft delete collection ${col.name}`
                             }
-                            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                            className="inline-flex min-h-11 items-center gap-1 text-xs font-medium hover:underline sm:min-h-0"
                             style={{
                               color: col.deleted_at
-                                ? 'var(--md-sys-color-primary)'
-                                : 'var(--md-sys-color-error)',
+                                ? 'var(--accent-text)'
+                                : 'var(--status-error-fg)',
                             }}
                           >
                             {col.deleted_at ? (
@@ -632,49 +665,57 @@ export function SyncLabView({
             </div>
           </div>
 
-          <div>
-            <h3 className="mb-2 text-xs font-semibold">
-              Supabase link items ({linkItems.length})
-            </h3>
+          <div className="p-5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h3 className="text-xs font-semibold">Supabase link items</h3>
+              <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {linkItems.length} rows
+              </span>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr
                     className="border-b"
                     style={{
-                      borderColor: 'var(--md-sys-color-outline-variant)',
-                      color: 'var(--md-sys-color-on-surface-variant)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
                     }}
                   >
-                    <th className="py-2 pr-3 font-semibold">Bookmark</th>
-                    <th className="py-2 pr-3 font-semibold">State</th>
-                    <th className="py-2 text-right font-semibold">Action</th>
+                    <th className="py-2 pr-3 font-medium">Bookmark</th>
+                    <th className="py-2 pr-3 font-medium">State</th>
+                    <th className="py-2 text-right font-medium">Action</th>
                   </tr>
                 </thead>
-                <tbody
-                  className="divide-y"
-                  style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
-                >
+                <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
                   {linkItems.length === 0 ? (
                     <tr>
                       <td
                         colSpan={3}
                         className="py-6 text-center"
-                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                        style={{ color: 'var(--text-secondary)' }}
                       >
                         No synced link items yet. Save a bookmark or run Sync Now after signing in.
                       </td>
                     </tr>
                   ) : (
                     linkItems.map((item) => (
-                      <tr key={item.id} className={item.deleted_at ? 'opacity-60' : ''}>
-                        <td className="max-w-[200px] truncate py-2 pr-3 font-medium">
+                      <tr
+                        key={item.id}
+                        className={`transition-colors hover:bg-[var(--bg-surface-subtle)] ${
+                          item.deleted_at ? 'opacity-60' : ''
+                        }`}
+                      >
+                        <td className="max-w-[200px] truncate py-2.5 pr-3 font-medium">
                           {item.title}
                         </td>
-                        <td className="py-2 pr-3 font-mono text-[11px]">
+                        <td
+                          className="py-2.5 pr-3 font-mono text-[11px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
                           {item.deleted_at ? 'deleted_at set' : 'active'}
                         </td>
-                        <td className="py-2 text-right">
+                        <td className="py-2.5 text-right">
                           <button
                             type="button"
                             onClick={() => handleToggleItem(item.id)}
@@ -683,11 +724,11 @@ export function SyncLabView({
                                 ? `Restore item ${item.title}`
                                 : `Soft delete item ${item.title}`
                             }
-                            className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                            className="inline-flex min-h-11 items-center gap-1 text-xs font-medium hover:underline sm:min-h-0"
                             style={{
                               color: item.deleted_at
-                                ? 'var(--md-sys-color-primary)'
-                                : 'var(--md-sys-color-error)',
+                                ? 'var(--accent-text)'
+                                : 'var(--status-error-fg)',
                             }}
                           >
                             {item.deleted_at ? (

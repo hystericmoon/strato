@@ -136,31 +136,30 @@ export function OptionsView({
     : 'None';
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Extension Options</h1>
-        <p
-          className="mt-1 text-sm"
-          style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-        >
-          Connected directly to your baked Supabase project. Configure sync schedule and sign in for
-          Row Level Security (RLS) access.
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mb-8 max-w-2xl">
+        <h1 className="text-[clamp(1.75rem,3vw,2.35rem)] font-semibold leading-[1.15] tracking-[-0.03em]">
+          Extension Options
+        </h1>
+        <p className="mt-2.5 text-[15px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          Configure periodic sync cadence, root bookmark folder name, surface theme, and Row Level
+          Security (RLS) authentication against your baked Supabase project.
         </p>
       </div>
 
       {banner && (
         <div
           role="status"
-          className="mb-6 flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+          className="mb-8 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm"
           style={{
             backgroundColor:
+              banner.kind === 'error' ? 'var(--status-error-bg)' : 'var(--status-success-bg)',
+            borderColor:
               banner.kind === 'error'
-                ? 'var(--md-sys-color-error-container)'
-                : 'var(--md-sys-color-success-container)',
+                ? 'var(--status-error-border)'
+                : 'var(--status-success-border)',
             color:
-              banner.kind === 'error'
-                ? 'var(--md-sys-color-on-error-container)'
-                : 'var(--md-sys-color-on-success-container)',
+              banner.kind === 'error' ? 'var(--status-error-fg)' : 'var(--status-success-fg)',
           }}
         >
           {banner.kind === 'error' ? (
@@ -172,242 +171,263 @@ export function OptionsView({
         </div>
       )}
 
-      <div className="space-y-6">
-        {/* Card 1: Baked Project Environment & Sync Schedule */}
+      <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+        {/* Row 1: Baked Environment & Sync Schedule */}
         <section
           aria-label="Baked Supabase Project and Sync Schedule"
-          className="m3-surface-low rounded-[28px] border p-6"
-          style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
+          className="grid grid-cols-1 gap-6 pb-10 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-12"
         >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold">Baked Project Environment &amp; Sync Schedule</h2>
-            <span
-              className="inline-flex items-center gap-1.5 text-xs font-medium"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Environment and Sync</h2>
+            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Project credentials are injected at build time via AI Studio Secrets and bundled into
+              every exported ZIP archive.
+            </p>
+            <div
+              className="mt-3 inline-flex items-center gap-1.5 font-mono text-xs"
+              style={{ color: 'var(--text-muted)' }}
             >
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Managed via AI Studio Secrets</span>
-            </span>
+              <span>Baked into lib/env.js</span>
+            </div>
           </div>
 
-          <div
-            className="mb-5 rounded-2xl p-4"
-            style={{ backgroundColor: 'var(--md-sys-color-surface-container-high)' }}
-            data-testid="baked-env-status"
-          >
-            {bakedEnv.isConfigured ? (
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <CheckCircle2
-                    className="h-4 w-4 shrink-0"
-                    style={{ color: 'var(--md-sys-color-success)' }}
-                    aria-hidden="true"
+          <div className="ds-panel overflow-hidden rounded-2xl">
+            <div
+              className="border-b px-5 py-4"
+              style={{
+                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface-subtle)',
+              }}
+              data-testid="baked-env-status"
+            >
+              {bakedEnv.isConfigured ? (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: 'var(--status-success-fg)' }}
+                      aria-hidden="true"
+                    />
+                    <span className="font-mono">{bakedEnv.projectHost}</span>
+                  </div>
+                  <p className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Anon key: {bakedEnv.maskedAnonKey} · Baked into app and ZIP export
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="text-sm font-semibold">Waiting for AI Studio Project Secrets</div>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    Open Settings &gt; Secrets in AI Studio and add{' '}
+                    <code className="font-mono">SUPABASE_URL</code> and{' '}
+                    <code className="font-mono">SUPABASE_ANON_KEY</code>. They are baked into this
+                    workspace and exported inside <code className="font-mono">lib/env.js</code>.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSettingsSubmit} noValidate className="space-y-5 p-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="opt-sync-interval"
+                    className="mb-1.5 block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Sync Interval (minutes)
+                  </label>
+                  <input
+                    id="opt-sync-interval"
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={syncInterval}
+                    onChange={(e) => setSyncInterval(e.target.value)}
+                    className="ds-input h-10 w-full px-3 font-mono text-sm tabular-nums"
                   />
-                  <span className="font-mono">{bakedEnv.projectHost}</span>
                 </div>
-                <p
-                  className="font-mono text-xs"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Anon Key: {bakedEnv.maskedAnonKey} · Permanently baked into app &amp; ZIP export
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="text-sm font-semibold">
-                  Waiting for AI Studio Project Secrets
+
+                <div>
+                  <label
+                    htmlFor="opt-root-folder"
+                    className="mb-1.5 block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Root Bookmark Folder
+                  </label>
+                  <input
+                    id="opt-root-folder"
+                    type="text"
+                    value={rootFolderName}
+                    onChange={(e) => setRootFolderName(e.target.value)}
+                    placeholder="Strato Sphere"
+                    className="ds-input h-10 w-full px-3 text-sm"
+                  />
                 </div>
-                <p
-                  className="text-xs leading-relaxed"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Open this project&apos;s <strong className="font-semibold">Settings &gt; Secrets</strong>{' '}
-                  panel in AI Studio and add{' '}
-                  <code className="font-mono">SUPABASE_URL</code> and{' '}
-                  <code className="font-mono">SUPABASE_ANON_KEY</code>. They will be permanently
-                  baked into both this app and every exported Chrome Extension ZIP (inside{' '}
-                  <code className="font-mono">lib/env.js</code>).
-                </p>
-              </div>
-            )}
-          </div>
 
-          <form onSubmit={handleSettingsSubmit} noValidate className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label
-                  htmlFor="opt-sync-interval"
-                  className="mb-1.5 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Sync Interval (minutes)
-                </label>
-                <input
-                  id="opt-sync-interval"
-                  type="number"
-                  min={1}
-                  max={1440}
-                  value={syncInterval}
-                  onChange={(e) => setSyncInterval(e.target.value)}
-                  className="m3-pill-input h-11 w-full px-4 font-mono text-sm tabular-nums"
-                />
+                <div>
+                  <label
+                    htmlFor="opt-theme"
+                    className="mb-1.5 block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Surface Theme
+                  </label>
+                  <select
+                    id="opt-theme"
+                    value={theme}
+                    onChange={(e) => {
+                      const next = e.target.value as 'light' | 'dark';
+                      setTheme(next);
+                      onSaveConfig({ theme: next });
+                    }}
+                    className="ds-input h-10 w-full px-3 text-sm"
+                    style={{ colorScheme: isDark ? 'dark' : 'light' }}
+                  >
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                  </select>
+                </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="opt-root-folder"
-                  className="mb-1.5 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Root Bookmark Folder
-                </label>
-                <input
-                  id="opt-root-folder"
-                  type="text"
-                  value={rootFolderName}
-                  onChange={(e) => setRootFolderName(e.target.value)}
-                  placeholder="Strato Sphere"
-                  className="m3-pill-input h-11 w-full px-4 text-sm"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="opt-theme"
-                  className="mb-1.5 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Theme
-                </label>
-                <select
-                  id="opt-theme"
-                  value={theme}
-                  onChange={(e) => {
-                    const next = e.target.value as 'light' | 'dark';
-                    setTheme(next);
-                    onSaveConfig({ theme: next });
-                  }}
-                  className="m3-pill-input h-11 w-full cursor-pointer pl-4 pr-8 text-sm"
-                  style={{ colorScheme: isDark ? 'dark' : 'light' }}
-                >
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <button
-                type="submit"
-                className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold sm:h-10 sm:min-h-0"
+              <div
+                className="flex justify-end border-t pt-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
               >
-                <Save className="h-4 w-4" aria-hidden="true" />
-                <span>Save Settings</span>
-              </button>
-            </div>
-          </form>
+                <button
+                  type="submit"
+                  className="ds-btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-xs font-semibold sm:h-9 sm:min-h-0"
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Save Settings</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </section>
 
-        {/* Card 2: Supabase User Sign-In & JWT Refresh */}
+        {/* Row 2: Supabase User Authentication */}
         <section
           aria-label="Supabase User Session"
-          className="m3-surface-low rounded-[28px] border p-6"
-          style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
+          className="grid grid-cols-1 gap-6 pt-10 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-12"
+          style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <h2 className="mb-4 text-base font-bold">Supabase User Authentication (RLS)</h2>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Supabase Session (RLS)</h2>
+            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Sign in with your Supabase account to obtain an access JWT and automatic refresh
+              token stored in local extension storage.
+            </p>
+          </div>
 
-          {snapshot.session ? (
-            <div
-              className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4"
-              style={{ backgroundColor: 'var(--md-sys-color-surface-container-high)' }}
-            >
-              <div className="min-w-0">
-                <div className="text-sm font-semibold">{snapshot.session.user.email}</div>
-                <div
-                  className="mt-0.5 truncate font-mono text-xs tabular-nums"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  user_id: {snapshot.session.user.id} · JWT expires {expiryText}
+          <div className="ds-panel overflow-hidden rounded-2xl">
+            {snapshot.session ? (
+              <div
+                className="flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-sm font-medium">{snapshot.session.user.email}</div>
+                  <div
+                    className="mt-0.5 truncate font-mono text-xs tabular-nums"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    user_id: {snapshot.session.user.id} · JWT expires {expiryText}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRefreshToken}
+                    disabled={authBusy}
+                    className="ds-btn-secondary inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap disabled:opacity-60 sm:h-8 sm:min-h-0"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Refresh JWT</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOutClick}
+                    disabled={authBusy}
+                    className="ds-btn-ghost inline-flex min-h-11 items-center gap-1.5 px-3 text-xs font-medium whitespace-nowrap disabled:opacity-60 sm:h-8 sm:min-h-0"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRefreshToken}
-                  disabled={authBusy}
-                  className="m3-btn-tonal inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-9 sm:min-h-0"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Refresh JWT</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSignOutClick}
-                  disabled={authBusy}
-                  className="m3-btn-outlined inline-flex min-h-11 items-center gap-1.5 px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-60 sm:h-9 sm:min-h-0"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Sign Out</span>
-                </button>
+            ) : (
+              <div
+                className="border-b px-5 py-3.5 text-xs"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-surface-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                No active user session. Sign in below to enable authenticated bookmark and media
+                sync.
               </div>
-            </div>
-          ) : (
-            <p
-              className="mb-4 text-sm"
-              style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-            >
-              No active user session. Sign in below with your Supabase account to obtain an RLS
-              access token and refresh token.
-            </p>
-          )}
+            )}
 
-          <form onSubmit={handleAuthSubmit} noValidate className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="opt-auth-email"
-                  className="mb-1.5 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Email
-                </label>
-                <input
-                  id="opt-auth-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@domain.com"
-                  className="m3-pill-input h-11 w-full px-4 text-sm"
-                />
+            <form onSubmit={handleAuthSubmit} noValidate className="space-y-5 p-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="opt-auth-email"
+                    className="mb-1.5 block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Email
+                  </label>
+                  <input
+                    id="opt-auth-email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="email@example.com"
+                    className="ds-input h-10 w-full px-3 text-sm"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="opt-auth-password"
+                    className="mb-1.5 block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Password
+                  </label>
+                  <input
+                    id="opt-auth-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="ds-input h-10 w-full px-3 text-sm"
+                  />
+                </div>
               </div>
-              <div>
-                <label
-                  htmlFor="opt-auth-password"
-                  className="mb-1.5 block text-xs font-semibold"
-                  style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
-                >
-                  Password
-                </label>
-                <input
-                  id="opt-auth-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="m3-pill-input h-11 w-full px-4 text-sm"
-                />
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="m3-btn-filled inline-flex min-h-11 items-center gap-2 px-5 text-sm font-semibold disabled:opacity-60 sm:h-10 sm:min-h-0"
-            >
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-              <span>{authBusy ? 'Signing in...' : 'Sign In to Supabase'}</span>
-            </button>
-          </form>
+              <div
+                className="flex justify-end border-t pt-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="ds-btn-primary inline-flex min-h-11 items-center gap-2 px-4 text-xs font-semibold disabled:opacity-60 sm:h-9 sm:min-h-0"
+                >
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{authBusy ? 'Signing in...' : 'Sign In to Supabase'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </section>
       </div>
     </div>

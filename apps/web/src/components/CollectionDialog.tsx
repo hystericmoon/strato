@@ -81,24 +81,24 @@ export function CollectionDialog({
         type="button"
         aria-label="Close new collection dialog"
         onClick={onClose}
-        className="fixed inset-0 bg-[var(--md-sys-color-scrim)] cursor-default"
+        className="fixed inset-0 bg-[var(--scrim)] !cursor-default"
       />
 
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="collection-dialog-title"
-        className="relative z-10 w-full max-w-md rounded-[28px] bg-[var(--md-sys-color-surface-container-high)] text-[var(--md-sys-color-on-surface)] p-6 sm:p-7 shadow-[var(--md-sys-elevation-3)] border border-[var(--md-sys-color-outline-variant)]/50"
+        className="relative z-10 w-full max-w-md rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)] p-6 sm:p-7 shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)]"
       >
         <div className="flex items-center justify-between gap-3 mb-5">
-          <h2 id="collection-dialog-title" className="m3-headline-small">
+          <h2 id="collection-dialog-title" className="studio-heading-md">
             New collection
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)] m3-state-layer cursor-pointer"
+            className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -108,7 +108,7 @@ export function CollectionDialog({
           <div className="space-y-1.5">
             <label
               htmlFor="collection-name"
-              className="block m3-label-medium text-[var(--md-sys-color-on-surface-variant)]"
+              className="block text-sm font-medium text-[var(--text-primary)]"
             >
               Collection name
             </label>
@@ -119,14 +119,14 @@ export function CollectionDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Print Monographs"
-              className="w-full h-11 px-3.5 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] placeholder:text-[var(--md-sys-color-on-surface-variant)]/75 m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+              className="w-full h-11 sm:h-10 px-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="collection-parent"
-              className="block m3-label-medium text-[var(--md-sys-color-on-surface-variant)]"
+              className="block text-sm font-medium text-[var(--text-primary)]"
             >
               Parent collection (optional)
             </label>
@@ -134,7 +134,7 @@ export function CollectionDialog({
               id="collection-parent"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="w-full h-11 px-3 rounded-[12px] bg-[var(--md-sys-color-surface-container-lowest)] border border-[var(--md-sys-color-outline)] text-[var(--md-sys-color-on-surface)] m3-body-medium focus:border-[var(--md-sys-color-primary)]"
+              className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
             >
               <option value="">None (top-level collection)</option>
               {collections.map((col) => (
@@ -146,9 +146,7 @@ export function CollectionDialog({
           </div>
 
           <div className="space-y-2">
-            <span className="block m3-label-medium text-[var(--md-sys-color-on-surface-variant)]">
-              Icon
-            </span>
+            <span className="block text-sm font-medium text-[var(--text-primary)]">Icon</span>
             <div className="grid grid-cols-5 gap-2" role="radiogroup" aria-label="Collection icon">
               {COLLECTION_ICON_OPTIONS.map((opt) => {
                 const selected = icon === opt.id;
@@ -160,10 +158,10 @@ export function CollectionDialog({
                     aria-checked={selected}
                     aria-label={opt.label}
                     onClick={() => setIcon(opt.id)}
-                    className={`min-h-[44px] sm:min-h-[40px] rounded-[12px] flex items-center justify-center border m3-state-layer cursor-pointer ${
+                    className={`min-h-[44px] sm:min-h-[38px] rounded-lg flex items-center justify-center border ui-transition ${
                       selected
-                        ? 'bg-[var(--md-sys-color-secondary-container)] border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-secondary-container)]'
-                        : 'bg-[var(--md-sys-color-surface-container-lowest)] border-[var(--md-sys-color-outline-variant)] text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-highest)]'
+                        ? 'bg-[var(--bg-subtle)] border-[var(--accent)] text-[var(--text-primary)]'
+                        : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
                     <CollectionIcon name={opt.id} color={selected ? color : undefined} />
@@ -174,10 +172,14 @@ export function CollectionDialog({
           </div>
 
           <div className="space-y-2">
-            <span className="block m3-label-medium text-[var(--md-sys-color-on-surface-variant)]">
+            <span className="block text-sm font-medium text-[var(--text-primary)]">
               Accent color
             </span>
-            <div className="flex items-center gap-2.5 flex-wrap" role="radiogroup" aria-label="Collection color">
+            <div
+              className="flex items-center gap-2.5 flex-wrap"
+              role="radiogroup"
+              aria-label="Collection color"
+            >
               {COLLECTION_COLOR_OPTIONS.map((swatch) => {
                 const selected = color === swatch.hex;
                 return (
@@ -189,7 +191,7 @@ export function CollectionDialog({
                     aria-label={swatch.label}
                     onClick={() => setColor(swatch.hex)}
                     style={{ backgroundColor: swatch.hex }}
-                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white cursor-pointer ring-offset-2 ring-offset-[var(--md-sys-color-surface-container-high)] hover:scale-105 m3-state-layer"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white ring-offset-2 ring-offset-[var(--bg-surface)] hover:scale-105 ui-transition"
                   >
                     {selected && <Check className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -201,24 +203,24 @@ export function CollectionDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-[12px] px-4 py-3 bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] m3-body-small"
+              className="rounded-lg px-3.5 py-2.5 bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] text-sm"
             >
               {errorMessage}
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer"
+              className="min-h-[44px] sm:min-h-[38px] px-4 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] text-sm font-medium ui-transition"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large hover:opacity-95 disabled:opacity-60 m3-state-layer cursor-pointer"
+              className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium disabled:opacity-55 ui-transition"
             >
               {saving ? 'Creating...' : 'Create'}
             </button>

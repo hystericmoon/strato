@@ -9,7 +9,6 @@ import {
   Layers,
   Mountain,
   Palette,
-  Sparkles,
   Type,
 } from 'lucide-react';
 
@@ -27,11 +26,11 @@ export const COLLECTION_ICON_OPTIONS = [
 ] as const;
 
 export const COLLECTION_COLOR_OPTIONS = [
-  { hex: '#1a5c8a', label: 'Cobalt' },
+  { hex: '#1d4ed8', label: 'Cobalt' },
+  { hex: '#0f766e', label: 'Teal' },
   { hex: '#2f6f5e', label: 'Pine' },
-  { hex: '#68587a', label: 'Plum' },
   { hex: '#9a4d32', label: 'Clay' },
-  { hex: '#4c51bf', label: 'Indigo' },
+  { hex: '#3f3f46', label: 'Graphite' },
   { hex: '#51606f', label: 'Slate' },
   { hex: '#8b5e34', label: 'Ochre' },
   { hex: '#2b6cb0', label: 'Fjord' },
@@ -66,8 +65,6 @@ export function CollectionIcon({ name, color, className = 'w-4 h-4' }: Collectio
       return <Compass className={className} style={style} aria-hidden="true" />;
     case 'bookmark':
       return <Bookmark className={className} style={style} aria-hidden="true" />;
-    case 'sparkles':
-      return <Sparkles className={className} style={style} aria-hidden="true" />;
     default:
       return <Folder className={className} style={style} aria-hidden="true" />;
   }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { initSupabase } from './lib/supabase';
@@ -22,10 +22,19 @@ import { NavigationDrawer } from './components/NavigationDrawer';
 import { TopAppBar } from './components/TopAppBar';
 import { MasonryGrid } from './components/MasonryGrid';
 import { CompactListView } from './components/CompactListView';
-import { CaptureDialog } from './components/CaptureDialog';
-import { CollectionDialog } from './components/CollectionDialog';
-import { ItemDetailDialog } from './components/ItemDetailDialog';
 import { Snackbar, type SnackbarState } from './components/Snackbar';
+
+const CaptureDialog = lazy(() =>
+  import('./components/CaptureDialog').then((m) => ({ default: m.CaptureDialog }))
+);
+const CollectionDialog = lazy(() =>
+  import('./components/CollectionDialog').then((m) => ({ default: m.CollectionDialog }))
+);
+const ItemDetailDialog = lazy(() =>
+  import('./components/ItemDetailDialog').then((m) => ({ default: m.ItemDetailDialog }))
+);
+
+type TypeFilter = 'all' | ItemType;
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -59,6 +68,7 @@ export default function App() {
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [quickFilter, setQuickFilter] = useState<QuickFilter | null>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -71,7 +81,9 @@ export default function App() {
   const [collectionDialogParentId, setCollectionDialogParentId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<Item | null>(null);
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+
   const snackbarTimerRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -112,6 +124,14 @@ export default function App() {
     },
     []
   );
+
+  useEffect(() => {
+    return () => {
+      if (snackbarTimerRef.current) {
+        window.clearTimeout(snackbarTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -240,6 +260,20 @@ export default function App() {
     return () => window.removeEventListener('paste', handleGlobalPaste);
   }, [user, captureOpen, collectionDialogOpen, activeItem]);
 
+  useEffect(() => {
+    if (!user) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (captureOpen || collectionDialogOpen || activeItem) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, captureOpen, collectionDialogOpen, activeItem]);
+
   const collectionsById = useMemo(
     () => new Map(collections.map((c) => [c.id, c])),
     [collections]
@@ -251,7 +285,7 @@ export default function App() {
   const quickCounts = useMemo(() => computeQuickCounts(items), [items]);
   const tagStats = useMemo(() => computeTagStats(items), [items]);
 
-  const filteredItems = useMemo(
+  const scopedItems = useMemo(
     () =>
       filterItems(items, collections, {
         quickFilter,
@@ -260,6 +294,14 @@ export default function App() {
         searchQuery,
       }),
     [items, collections, quickFilter, selectedCollectionId, selectedTags, searchQuery]
+  );
+
+  const filteredItems = useMemo(
+    () =>
+      typeFilter === 'all'
+        ? scopedItems
+        : scopedItems.filter((item) => item.type === typeFilter),
+    [scopedItems, typeFilter]
   );
 
   const activeHeading = useMemo(() => {
@@ -287,26 +329,37 @@ export default function App() {
     );
   }
 
+  function openCaptureModal() {
+    setPastedImageFile(null);
+    setCaptureInitialTab(typeFilter === 'all' ? 'link' : typeFilter);
+    setCaptureOpen(true);
+  }
+
   async function handleSignOut() {
-    if (supabase) {
-      await supabase.auth.signOut();
+    try {
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+    } catch (err) {
+      showSnackbar(err instanceof Error ? err.message : 'Unable to sign out cleanly.');
+    } finally {
+      setUser(null);
     }
-    setUser(null);
   }
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex items-center justify-center">
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center">
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-3 text-[var(--md-sys-color-on-surface-variant)]"
+          className="flex items-center gap-2.5 text-sm text-[var(--text-secondary)]"
         >
           <Loader2
-            className="w-5 h-5 animate-spin text-[var(--md-sys-color-primary)]"
+            className="w-4 h-4 animate-spin text-[var(--accent)]"
             aria-hidden="true"
           />
-          <span className="m3-body-medium">Loading workspace...</span>
+          <span>Loading workspace...</span>
         </div>
       </div>
     );
@@ -324,13 +377,22 @@ export default function App() {
     );
   }
 
-  const hasActiveFilters = Boolean(searchQuery.trim() || selectedTags.length > 0);
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || selectedTags.length > 0 || typeFilter !== 'all'
+  );
+
+  const typeTabs: { id: TypeFilter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'link', label: 'Links' },
+    { id: 'image', label: 'Images' },
+    { id: 'note', label: 'Notes' },
+  ];
 
   return (
-    <div className="min-h-screen bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] flex">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-full focus:bg-[var(--md-sys-color-primary)] focus:text-[var(--md-sys-color-on-primary)] m3-label-large"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--cta-bg)] focus:text-[var(--cta-fg)] text-sm font-medium"
       >
         Skip to main content
       </a>
@@ -356,11 +418,17 @@ export default function App() {
           setCollectionDialogOpen(true);
         }}
         onDeleteCollection={async (colId) => {
-          if (selectedCollectionId === colId) {
-            setSelectedCollectionId(null);
-            setQuickFilter('all');
+          try {
+            await deleteCollection(colId);
+            if (selectedCollectionId === colId) {
+              setSelectedCollectionId(null);
+              setQuickFilter('all');
+            }
+          } catch (err) {
+            showSnackbar(
+              err instanceof Error ? err.message : 'Unable to delete collection.'
+            );
           }
-          await deleteCollection(colId);
         }}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onSignOut={() => void handleSignOut()}
@@ -368,40 +436,42 @@ export default function App() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <TopAppBar
+          searchInputRef={searchInputRef}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+          onOpenCapture={openCaptureModal}
         />
 
-        <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-28">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-baseline gap-3">
-                <h1 className="m3-headline-small text-[var(--md-sys-color-on-surface)]">
+        <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-16">
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h1 className="studio-heading-md text-[var(--text-primary)]">
                   {activeHeading}
                 </h1>
                 <span
                   data-testid="visible-item-count"
-                  className="m3-body-medium tabular-nums text-[var(--md-sys-color-on-surface-variant)]"
+                  className="font-mono-code text-xs tabular-nums text-[var(--text-muted)]"
                 >
                   {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
                 </span>
               </div>
 
               {selectedTags.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="m3-body-small text-[var(--md-sys-color-on-surface-variant)]">
-                    Filtered by:
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-xs text-[var(--text-muted)]">Tags:</span>
                   {selectedTags.map((tag) => (
                     <button
                       key={tag}
                       type="button"
                       onClick={() => handleToggleTag(tag)}
                       aria-label={`Remove tag filter ${tag}`}
-                      className="min-h-[36px] sm:min-h-[28px] px-2.5 rounded-[8px] bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-medium inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[36px] sm:min-h-[26px] px-2 rounded-md bg-[var(--accent-soft)] text-[var(--accent-soft-fg)] border border-[var(--accent)]/35 text-xs font-medium inline-flex items-center gap-1 ui-transition"
                     >
                       <span>#{tag}</span>
                       <X className="w-3 h-3" aria-hidden="true" />
@@ -411,42 +481,71 @@ export default function App() {
               )}
             </div>
 
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedTags([]);
-                }}
-                className="min-h-[44px] sm:min-h-[36px] px-4 rounded-full text-[var(--md-sys-color-primary)] hover:bg-[var(--md-sys-color-primary-container)]/40 m3-label-large m3-state-layer cursor-pointer whitespace-nowrap"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                role="tablist"
+                aria-label="Filter by item type"
+                className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
               >
-                Reset filters
-              </button>
-            )}
+                {typeTabs.map((tab) => {
+                  const active = typeFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setTypeFilter(tab.id)}
+                      className={`min-h-[44px] sm:min-h-[30px] px-3.5 sm:px-3 rounded-md text-xs font-medium ui-transition whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
+                          : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedTags([]);
+                    setTypeFilter('all');
+                  }}
+                  className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition whitespace-nowrap"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
           </div>
 
           {loading ? (
-            <div className="space-y-5" role="status" aria-live="polite">
-              <div className="flex items-center gap-2.5 text-[var(--md-sys-color-on-surface-variant)]">
+            <div className="space-y-4" role="status" aria-live="polite">
+              <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                 <Loader2
-                  className="w-4 h-4 animate-spin text-[var(--md-sys-color-primary)]"
+                  className="w-4 h-4 animate-spin text-[var(--accent)]"
                   aria-hidden="true"
                 />
-                <span className="m3-body-medium">Loading your bookmarks and collections...</span>
+                <span>Loading your bookmarks and collections...</span>
               </div>
               <div
                 aria-hidden="true"
-                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
               >
-                {Array.from({ length: 6 }).map((_, index) => (
+                {Array.from({ length: 8 }).map((_, index) => (
                   <div
                     key={index}
-                    className="rounded-[16px] bg-[var(--md-sys-color-surface-container-low)] overflow-hidden"
+                    className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden"
                   >
-                    <div className="h-48 bg-[var(--md-sys-color-surface-container-high)]" />
-                    <div className="p-4 space-y-2.5">
-                      <div className="h-4 w-3/4 rounded bg-[var(--md-sys-color-surface-container-high)]" />
-                      <div className="h-3 w-full rounded bg-[var(--md-sys-color-surface-container-high)]" />
+                    <div className="aspect-[16/10] bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)]" />
+                    <div className="p-3.5 space-y-2">
+                      <div className="h-4 w-3/4 rounded bg-[var(--bg-subtle)]" />
+                      <div className="h-3 w-1/2 rounded bg-[var(--bg-subtle)]" />
                     </div>
                   </div>
                 ))}
@@ -455,34 +554,34 @@ export default function App() {
           ) : error ? (
             <div
               role="alert"
-              className="rounded-[16px] bg-[var(--md-sys-color-error-container)] text-[var(--md-sys-color-on-error-container)] p-6 flex flex-wrap items-center justify-between gap-4"
+              className="rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] p-5 flex flex-wrap items-center justify-between gap-4"
             >
               <div>
-                <h2 className="m3-title-medium">Unable to load items</h2>
-                <p className="m3-body-medium mt-1">{error}</p>
+                <h2 className="text-sm font-semibold">Unable to load items</h2>
+                <p className="text-sm mt-1">{error}</p>
               </div>
               <button
                 type="button"
                 onClick={() => void reload()}
-                className="min-h-[44px] sm:min-h-[40px] px-5 rounded-full bg-[var(--md-sys-color-on-error-container)] text-[var(--md-sys-color-error-container)] m3-label-large inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] px-4 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center gap-2 ui-transition"
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />
                 <span>Retry</span>
               </button>
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="rounded-[24px] bg-[var(--md-sys-color-surface-container-low)] border border-[var(--md-sys-color-outline-variant)]/45 py-16 px-6 text-center max-w-lg mx-auto mt-8 space-y-4">
-              <div className="w-12 h-12 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] flex items-center justify-center mx-auto">
+            <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] py-14 px-6 text-center max-w-lg mx-auto mt-8 space-y-4">
+              <div className="w-11 h-11 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center justify-center mx-auto">
                 <Bookmark className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div className="space-y-1">
-                <h2 className="m3-title-large text-[var(--md-sys-color-on-surface)]">
+              <div className="space-y-1.5">
+                <h2 className="studio-heading-md text-[var(--text-primary)]">
                   {hasActiveFilters ? 'No matching items' : 'Nothing saved here yet'}
                 </h2>
-                <p className="m3-body-medium text-[var(--md-sys-color-on-surface-variant)]">
+                <p className="text-sm text-[var(--text-secondary)]">
                   {hasActiveFilters
-                    ? 'Try clearing your search query or selected tag chips.'
-                    : 'Capture a bookmark URL, paste an image from your clipboard, or jot down a quick note.'}
+                    ? 'Try clearing your search query, item type tab, or selected tags.'
+                    : 'Capture a bookmark URL, paste an image from your clipboard, or write a quick reference note.'}
                 </p>
               </div>
               {hasActiveFilters ? (
@@ -491,20 +590,17 @@ export default function App() {
                   onClick={() => {
                     setSearchQuery('');
                     setSelectedTags([]);
+                    setTypeFilter('all');
                   }}
-                  className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] m3-label-large hover:opacity-90 m3-state-layer cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm font-medium hover:bg-[var(--bg-hover)] ui-transition"
                 >
                   Clear filters
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setPastedImageFile(null);
-                    setCaptureInitialTab('link');
-                    setCaptureOpen(true);
-                  }}
-                  className="min-h-[44px] sm:min-h-[40px] px-6 rounded-full bg-[var(--md-sys-color-primary)] text-[var(--md-sys-color-on-primary)] m3-label-large inline-flex items-center gap-2 hover:opacity-95 m3-state-layer cursor-pointer"
+                  onClick={openCaptureModal}
+                  className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center gap-2 ui-transition"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                   <span>Capture first item</span>
@@ -516,66 +612,89 @@ export default function App() {
               items={filteredItems}
               collectionsById={collectionsById}
               onSelectItem={setActiveItem}
-              onToggleFavorite={(item) => void toggleFavorite(item)}
-              onDeleteItem={(id) => void softDeleteItem(id)}
+              onToggleFavorite={(item) => {
+                void toggleFavorite(item).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to update favorite.'
+                  );
+                });
+              }}
+              onDeleteItem={(id) => {
+                void softDeleteItem(id).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to delete item.'
+                  );
+                });
+              }}
+              onTagClick={handleToggleTag}
             />
           ) : (
             <CompactListView
               items={filteredItems}
               collectionsById={collectionsById}
               onSelectItem={setActiveItem}
-              onToggleFavorite={(item) => void toggleFavorite(item)}
-              onDeleteItem={(id) => void softDeleteItem(id)}
+              onToggleFavorite={(item) => {
+                void toggleFavorite(item).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to update favorite.'
+                  );
+                });
+              }}
+              onDeleteItem={(id) => {
+                void softDeleteItem(id).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to delete item.'
+                  );
+                });
+              }}
             />
           )}
         </main>
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          setPastedImageFile(null);
-          setCaptureInitialTab('link');
-          setCaptureOpen(true);
-        }}
-        style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
-        className="fixed right-6 z-30 h-14 pl-4 pr-5 rounded-[16px] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)] shadow-[var(--md-sys-elevation-3)] hover:brightness-95 dark:hover:brightness-110 active:scale-[0.98] inline-flex items-center gap-3 m3-label-large font-semibold m3-state-layer cursor-pointer whitespace-nowrap"
-      >
-        <Plus className="w-5 h-5 shrink-0" aria-hidden="true" />
-        <span>Capture</span>
-      </button>
+      {captureOpen && (
+        <Suspense fallback={null}>
+          <CaptureDialog
+            open={captureOpen}
+            initialTab={captureInitialTab}
+            initialPastedFile={pastedImageFile}
+            defaultCollectionId={selectedCollectionId}
+            collections={collections}
+            existingItems={items}
+            onClose={() => {
+              setCaptureOpen(false);
+              setPastedImageFile(null);
+            }}
+            onInspectExisting={(existing) => setActiveItem(existing)}
+            onUploadImage={uploadMediaImage}
+            onCreateItem={createItem}
+          />
+        </Suspense>
+      )}
 
-      <CaptureDialog
-        open={captureOpen}
-        initialTab={captureInitialTab}
-        initialPastedFile={pastedImageFile}
-        defaultCollectionId={selectedCollectionId}
-        collections={collections}
-        existingItems={items}
-        onClose={() => {
-          setCaptureOpen(false);
-          setPastedImageFile(null);
-        }}
-        onInspectExisting={(existing) => setActiveItem(existing)}
-        onUploadImage={uploadMediaImage}
-        onCreateItem={createItem}
-      />
+      {collectionDialogOpen && (
+        <Suspense fallback={null}>
+          <CollectionDialog
+            open={collectionDialogOpen}
+            collections={collections}
+            defaultParentId={collectionDialogParentId}
+            onClose={() => setCollectionDialogOpen(false)}
+            onCreateCollection={createCollection}
+          />
+        </Suspense>
+      )}
 
-      <CollectionDialog
-        open={collectionDialogOpen}
-        collections={collections}
-        defaultParentId={collectionDialogParentId}
-        onClose={() => setCollectionDialogOpen(false)}
-        onCreateCollection={createCollection}
-      />
-
-      <ItemDetailDialog
-        item={activeItem}
-        collections={collections}
-        onClose={() => setActiveItem(null)}
-        onUpdate={updateItem}
-        onDelete={softDeleteItem}
-      />
+      {activeItem && (
+        <Suspense fallback={null}>
+          <ItemDetailDialog
+            item={activeItem}
+            collections={collections}
+            onClose={() => setActiveItem(null)}
+            onUpdate={updateItem}
+            onDelete={softDeleteItem}
+          />
+        </Suspense>
+      )}
 
       <Snackbar snackbar={snackbar} onDismiss={() => setSnackbar(null)} />
     </div>

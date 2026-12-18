@@ -9,6 +9,7 @@ interface MasonryGridProps {
   onSelectItem: (item: Item) => void;
   onToggleFavorite: (item: Item) => void;
   onDeleteItem: (itemId: string) => void;
+  onTagClick?: (tag: string) => void;
 }
 
 function formatShortDate(iso: string): string {
@@ -22,205 +23,212 @@ function formatShortDate(iso: string): string {
   }
 }
 
-interface MasonryCardProps {
+function getTypeLabel(type: Item['type']): string {
+  if (type === 'link') return 'Link';
+  if (type === 'image') return 'Image';
+  return 'Note';
+}
+
+interface ShowcaseCardProps {
   item: Item;
   collectionName: string | null;
   onSelect: () => void;
   onToggleFavorite: () => void;
   onDelete: () => void;
+  onTagClick?: (tag: string) => void;
 }
 
-function MasonryCard({
+function ShowcaseCard({
   item,
   collectionName,
   onSelect,
   onToggleFavorite,
   onDelete,
-}: MasonryCardProps) {
+  onTagClick,
+}: ShowcaseCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const safeCoverUrl =
     !imgFailed && isSafeDisplayUrl(item.cover_image_url) ? item.cover_image_url : null;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
 
+  const badgeChar = (domain || item.title || 'S').charAt(0).toUpperCase();
+
   return (
     <article
       data-testid="moodboard-card"
-      className="break-inside-avoid mb-5 group rounded-[16px] bg-[var(--md-sys-color-surface-container-low)] hover:bg-[var(--md-sys-color-surface-container)] overflow-hidden border border-[var(--md-sys-color-outline-variant)]/45 m3-state-layer flex flex-col"
+      className="group rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col ui-transition"
     >
-      {safeCoverUrl ? (
-        <div className="relative overflow-hidden bg-[var(--md-sys-color-surface-container-high)]">
+      <div className="relative aspect-[16/10] bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] overflow-hidden">
+        {safeCoverUrl ? (
           <button
             type="button"
             onClick={onSelect}
             aria-label={`Open ${item.title}`}
-            className="block w-full text-left focus-visible:outline-offset-[-2px]"
+            className="block w-full h-full text-left focus-visible:outline-offset-[-2px]"
           >
             <img
               src={safeCoverUrl}
               alt={item.title}
+              width={640}
+              height={400}
               referrerPolicy="no-referrer"
               loading="lazy"
               decoding="async"
               onError={() => setImgFailed(true)}
-              className="w-full h-auto block object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
           </button>
-
-          <div className="absolute top-2.5 right-2.5 flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity duration-150">
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              aria-label={
-                item.is_favorite
-                  ? `Remove ${item.title} from favorites`
-                  : `Add ${item.title} to favorites`
-              }
-              aria-pressed={item.is_favorite}
-              className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[var(--md-sys-color-surface-container-lowest)]/92 text-[var(--md-sys-color-on-surface)] backdrop-blur-sm flex items-center justify-center shadow-sm hover:scale-105 m3-state-layer"
-            >
-              <Heart
-                className={`w-4 h-4 ${
-                  item.is_favorite
-                    ? 'fill-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)]'
-                    : ''
-                }`}
-                aria-hidden="true"
-              />
-            </button>
-            {safeHref && (
-              <a
-                href={safeHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Open external link for ${item.title}`}
-                className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-[var(--md-sys-color-surface-container-lowest)]/92 text-[var(--md-sys-color-on-surface)] backdrop-blur-sm flex items-center justify-center shadow-sm hover:scale-105 m3-state-layer"
-              >
-                <ExternalLink className="w-4 h-4" aria-hidden="true" />
-              </a>
-            )}
-          </div>
-        </div>
-      ) : item.type === 'image' ? (
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-label={`Open ${item.title}`}
-          className="w-full aspect-[4/3] bg-[var(--md-sys-color-surface-container-high)] flex flex-col items-center justify-center gap-2 text-[var(--md-sys-color-on-surface-variant)]"
-        >
-          <ImageIcon className="w-7 h-7 opacity-60" aria-hidden="true" />
-          <span className="m3-label-medium px-4 text-center truncate max-w-full">
-            {item.title}
-          </span>
-        </button>
-      ) : null}
-
-      <div className="p-4 space-y-2.5">
-        <div className="flex items-start justify-between gap-2">
+        ) : item.type === 'image' ? (
           <button
             type="button"
             onClick={onSelect}
-            className="text-left flex-1 min-w-0"
+            aria-label={`Open ${item.title}`}
+            className="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--text-secondary)] px-4"
           >
-            <h3 className="m3-title-medium text-[var(--md-sys-color-on-surface)] leading-snug group-hover:text-[var(--md-sys-color-primary)] transition-colors">
-              {item.title}
-            </h3>
+            <ImageIcon className="w-6 h-6 text-[var(--text-muted)]" aria-hidden="true" />
+            <span className="text-xs font-medium truncate max-w-full">{item.title}</span>
           </button>
-
-          {!safeCoverUrl && (
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={onToggleFavorite}
-                aria-label={
-                  item.is_favorite
-                    ? `Remove ${item.title} from favorites`
-                    : `Add ${item.title} to favorites`
-                }
-                aria-pressed={item.is_favorite}
-                className="w-11 h-11 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
-              >
-                <Heart
-                  className={`w-4 h-4 ${
-                    item.is_favorite
-                      ? 'fill-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)]'
-                      : ''
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-              {safeHref && (
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Open external link for ${item.title}`}
-                  className="w-11 h-11 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] m3-state-layer"
-                >
-                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
-                </a>
+        ) : (
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Open ${item.title}`}
+            className="w-full h-full p-4 flex flex-col justify-between text-left bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]/60 ui-transition"
+          >
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-mono-code pr-20 truncate">
+              {item.type === 'link' ? (
+                <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">{domain || 'Personal note'}</span>
+            </div>
+            <div className="space-y-1.5 my-auto pt-2">
+              <p className="text-sm font-semibold text-[var(--text-primary)] line-clamp-2 leading-snug">
+                {item.title}
+              </p>
+              {item.description && (
+                <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
+                  {item.description}
+                </p>
               )}
             </div>
-          )}
-        </div>
-
-        {item.description && (
-          <p
-            className={`m3-body-medium text-[var(--md-sys-color-on-surface-variant)] ${
-              item.type === 'note' ? 'line-clamp-5' : 'line-clamp-2'
-            }`}
-          >
-            {item.description}
-          </p>
+          </button>
         )}
 
-        <div className="pt-1 flex items-end justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 m3-body-small text-[var(--md-sys-color-on-surface-variant)]">
-              {item.type === 'link' && domain && (
-                <span className="inline-flex items-center gap-1 font-mono-code max-w-full truncate">
-                  <Globe className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
-                  <span className="truncate">{domain}</span>
-                </span>
-              )}
-              {item.type === 'note' && (
-                <span className="inline-flex items-center gap-1">
-                  <FileText className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
-                  <span>Note</span>
-                </span>
-              )}
-              {item.type === 'image' && <span>Image</span>}
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity duration-150">
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={
+              item.is_favorite
+                ? `Remove ${item.title} from favorites`
+                : `Add ${item.title} to favorites`
+            }
+            aria-pressed={item.is_favorite}
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:border-[var(--border-strong)] ui-transition"
+          >
+            <Heart
+              className={`w-3.5 h-3.5 ${
+                item.is_favorite ? 'fill-[var(--accent)] text-[var(--accent)]' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
 
-              {collectionName && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="truncate max-w-[140px]">{collectionName}</span>
-                </>
-              )}
-
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums whitespace-nowrap">
-                {formatShortDate(item.created_at)}
-              </span>
-            </div>
-
-            {item.tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 m3-body-small text-[var(--md-sys-color-primary)]">
-                {item.tags.slice(0, 4).map((tag) => (
-                  <span key={tag}>#{tag}</span>
-                ))}
-              </div>
-            )}
-          </div>
+          {safeHref && (
+            <a
+              href={safeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open external link for ${item.title}`}
+              className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:border-[var(--border-strong)] ui-transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          )}
 
           <button
             type="button"
             onClick={onDelete}
             aria-label={`Delete ${item.title}`}
-            className="w-10 h-10 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[var(--md-sys-color-on-surface-variant)] opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 hover:bg-[var(--md-sys-color-error-container)] hover:text-[var(--md-sys-color-on-error-container)] m3-state-layer shrink-0"
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] hover:border-[var(--danger-fg)]/40 ui-transition"
           >
             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
+        </div>
+      </div>
+
+      <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span
+                aria-hidden="true"
+                className="w-6 h-6 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-mono-code font-medium text-[var(--text-secondary)] flex items-center justify-center shrink-0"
+              >
+                {badgeChar}
+              </span>
+              <button
+                type="button"
+                onClick={onSelect}
+                className="text-left min-w-0 flex-1"
+              >
+                <h3 className="studio-title text-[0.9375rem] text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] ui-transition">
+                  {item.title}
+                </h3>
+              </button>
+            </div>
+
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono-code text-[11px] text-[var(--text-secondary)] shrink-0">
+              {getTypeLabel(item.type)}
+            </span>
+          </div>
+
+          {safeCoverUrl && item.description && (
+            <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+              {item.description}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5 pt-0.5">
+          <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              {domain && <span className="font-mono-code truncate">{domain}</span>}
+              {domain && collectionName && <span aria-hidden="true">·</span>}
+              {collectionName && <span className="truncate">{collectionName}</span>}
+              {!domain && !collectionName && <span>Unsorted</span>}
+            </div>
+            <span className="font-mono-code tabular-nums whitespace-nowrap shrink-0">
+              {formatShortDate(item.created_at)}
+            </span>
+          </div>
+
+          {item.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {item.tags.slice(0, 3).map((tag) =>
+                onTagClick ? (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onTagClick(tag)}
+                    className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-medium ui-transition"
+                  >
+                    #{tag}
+                  </button>
+                ) : (
+                  <span
+                    key={tag}
+                    className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--accent)] text-[11px] font-medium"
+                  >
+                    #{tag}
+                  </span>
+                )
+              )}
+            </div>
+          )}
         </div>
       </div>
     </article>
@@ -233,14 +241,15 @@ export function MasonryGrid({
   onSelectItem,
   onToggleFavorite,
   onDeleteItem,
+  onTagClick,
 }: MasonryGridProps) {
   return (
     <div
       data-testid="masonry-grid"
-      className="columns-1 sm:columns-2 xl:columns-3 2xl:columns-4 gap-5"
+      className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
     >
       {items.map((item) => (
-        <MasonryCard
+        <ShowcaseCard
           key={item.id}
           item={item}
           collectionName={
@@ -249,6 +258,7 @@ export function MasonryGrid({
           onSelect={() => onSelectItem(item)}
           onToggleFavorite={() => onToggleFavorite(item)}
           onDelete={() => onDeleteItem(item.id)}
+          onTagClick={onTagClick}
         />
       ))}
     </div>

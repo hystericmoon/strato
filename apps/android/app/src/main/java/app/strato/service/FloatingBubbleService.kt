@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
 /**
  * Foreground Service hosting a draggable right-edge Material 3 bubble pill via WindowManager
  * (TYPE_APPLICATION_OVERLAY). Tapping expands an M3 elevated card (surfaceContainerHigh, 28dp)
- * with automatic clipboard inspection, 1-tap Paste, image preview, collection FilterChips,
+ * with an explicit Paste button, image preview, collection FilterChips,
  * tag input, and optional Screenshot Auto-Prompt badge.
  */
 class FloatingBubbleService : Service() {
@@ -120,6 +120,17 @@ class FloatingBubbleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // startForegroundService() obliges us to call startForeground() within ~5s on every
+        // path, including the ones that immediately stop the service. Do it first.
+        createNotificationChannel()
+        try {
+            startForegroundSafely()
+        } catch (e: Exception) {
+            // e.g. ForegroundServiceStartNotAllowedException when started from the background.
+            stopSelf()
+            return
+        }
+
         if (!Settings.canDrawOverlays(this)) {
             stopSelf()
             return
@@ -129,14 +140,13 @@ class FloatingBubbleService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         overlayLifecycleOwner = OverlayLifecycleOwner().apply { performCreate() }
 
-        createNotificationChannel()
-        startForegroundSafely()
         setupOverlayWindow()
         observeSettingsForScreenshots()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // onCreate() already called startForeground(), so stopping here is safe.
             serviceScope.launch {
                 appContainer.settingsDataStore.setBubbleEnabled(false)
                 stopSelf()
@@ -370,9 +380,8 @@ class FloatingBubbleService : Service() {
         if (usePendingScreenshot && readyShot != null) {
             draftImageUri = readyShot
             pendingScreenshotUri = null
-        } else {
-            applyClipboardToDraft(explicitPaste = false)
         }
+        // The clipboard is only read when the user taps "Paste" (Android 12+ toasts on every read).
 
         isExpanded = true
         overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
@@ -511,7 +520,7 @@ class FloatingBubbleService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "clipvault_floating_bubble"
+        private const val CHANNEL_ID = "strato_floating_bubble"
         private const val NOTIFICATION_ID = 4102
         private const val ACTION_STOP = "app.strato.action.STOP_BUBBLE"
 

@@ -13,6 +13,7 @@ import app.strato.data.local.CaptureType
 import app.strato.data.local.StratoDatabase
 import app.strato.data.local.CollectionEntity
 import app.strato.data.local.SyncStatus
+import app.strato.data.prefs.SecureSessionStore
 import app.strato.data.prefs.SettingsDataStore
 import app.strato.data.remote.AppUpdateManager
 import app.strato.data.remote.SupabaseApiException
@@ -22,6 +23,7 @@ import app.strato.data.util.ClipboardPayload
 import app.strato.data.util.ImageProcessor
 import app.strato.share.ShareCaptureActivity
 import com.squareup.moshi.Moshi
+import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -38,8 +40,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
-class ExampleRobolectricTest {
+@Config(sdk = [36], application = TestStratoApp::class)
+class StratoRobolectricTest {
 
     private lateinit var context: Context
     private lateinit var db: StratoDatabase
@@ -94,39 +96,47 @@ class ExampleRobolectricTest {
         assertTrue("Database starts empty with no mock data", colDao.getAll().isEmpty())
         assertTrue("Queue starts empty with no mock data", itemDao.getPendingItems().isEmpty())
 
-        colDao.replaceAll(listOf(CollectionEntity(id = "col-1", name = "Research")))
+        colDao.upsertAll(listOf(CollectionEntity(id = "col-1", name = "Research")))
         assertEquals(1, colDao.observeAll().first().size)
 
-        val pending = CaptureItemEntity(
-            localId = "local-1",
-            type = CaptureType.IMAGE,
-            title = "Diagram",
-            localImagePath = "/tmp/diagram.jpg",
-            collectionId = "col-1",
-            tagsCsv = "arch,diagram",
-            syncStatus = SyncStatus.PENDING
+        itemDao.insert(
+            CaptureItemEntity(
+                localId = "local-1",
+                type = CaptureType.IMAGE,
+                title = "Diagram",
+                localImagePath = "/tmp/diagram.jpg",
+                collectionId = "col-1",
+                tagsCsv = "arch,diagram",
+                syncStatus = SyncStatus.PENDING
+            )
         )
-        itemDao.insert(pending)
         assertEquals(1, itemDao.observePendingCount().first())
 
-        // Simulate image uploaded before DB insert fails
-        val mediaUrl = "https://proj.supabase.co/storage/v1/object/public/media/uid/123-diagram.jpg"
-        itemDao.updateUploadedMedia("local-1", mediaUrl, "uid/123-diagram.jpg")
-        itemDao.updateSyncState("local-1", SyncStatus.FAILED, "Network timeout")
+        // Image uploaded, then the row insert failed: the media path must survive for the retry.
+        itemDao.updateUploadedMedia("local-1", "uid/123-diagram.jpg")
+        itemDao.updateSyncState("local-1", SyncStatus.FAILED, "Bad request")
+        assertEquals("uid/123-diagram.jpg", itemDao.getByLocalId("local-1")?.mediaPath)
+        assertTrue("FAILED is not retried automatically", itemDao.getPendingItems().isEmpty())
 
-        val afterFail = itemDao.getByLocalId("local-1")
-        assertEquals(SyncStatus.FAILED, afterFail?.syncStatus)
-        assertEquals(mediaUrl, afterFail?.remoteImageUrl)
-
-        // Reset failed -> pending and mark synced
         itemDao.resetFailedToPending()
+        assertEquals(1, itemDao.getPendingItems().size)
+
+        itemDao.updateSyncState("local-1", SyncStatus.SYNCING, null)
+        itemDao.resetSyncingToPending()
         assertEquals(SyncStatus.PENDING, itemDao.getByLocalId("local-1")?.syncStatus)
 
-        itemDao.markSynced("local-1", "remote-99", mediaUrl, "uid/123-diagram.jpg")
+        itemDao.markSynced("local-1", "remote-99", "uid", null, "uid/123-diagram.jpg", rev = 7)
         val synced = itemDao.getByRemoteId("remote-99")
         assertNotNull(synced)
         assertEquals(SyncStatus.SYNCED, synced?.syncStatus)
+        assertEquals(7L, synced?.rev)
         assertEquals(0, itemDao.observePendingCount().first())
+
+        // Tombstone from the server removes the synced row but never a pending one.
+        itemDao.insert(CaptureItemEntity(localId = "p", remoteId = "remote-p", syncStatus = SyncStatus.PENDING))
+        itemDao.deleteSyncedByRemoteIds(listOf("remote-99", "remote-p"))
+        assertNull(itemDao.getByRemoteId("remote-99"))
+        assertNotNull(itemDao.getByRemoteId("remote-p"))
     }
 
     @Test
@@ -137,6 +147,12 @@ class ExampleRobolectricTest {
         val urlPayload = ClipboardInspector.inspect(context)
         assertTrue(urlPayload is ClipboardPayload.Url)
         assertEquals("https://supabase.com/docs", (urlPayload as ClipboardPayload.Url).url)
+
+        clipboard.setPrimaryClip(ClipData.newPlainText("insecure", "http://example.com/page"))
+        assertTrue(
+            "plain http is not a capturable link",
+            ClipboardInspector.inspect(context) is ClipboardPayload.Text
+        )
 
         clipboard.setPrimaryClip(ClipData.newPlainText("note", "Meeting action items"))
         val textPayload = ClipboardInspector.inspect(context)
@@ -194,7 +210,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun `SupabaseClient enforces HTTPS and rejects empty or cleartext URLs`() {
-        val client = SupabaseClient(SettingsDataStore(context), moshi)
+        val client = SupabaseClient(SettingsDataStore(context, SecureSessionStore(plainPrefs())), moshi)
 
         assertEquals(
             "https://abc123.supabase.co",
@@ -210,5 +226,35 @@ class ExampleRobolectricTest {
             client.validateSupabaseUrl("   ")
         }.exceptionOrNull()
         assertTrue(emptyRejected is SupabaseApiException)
+    }
+
+    // Keystore-backed EncryptedSharedPreferences is not available under Robolectric.
+    private fun plainPrefs() =
+        context.getSharedPreferences("test_session", Context.MODE_PRIVATE)
+
+    @Test
+    fun `legacy plaintext tokens migrate once into the session store`() = runTest {
+        val store = SecureSessionStore(plainPrefs())
+        val ds = SettingsDataStore(context, store)
+        // Seed the legacy plaintext keys the way v1 wrote them.
+        val legacy = androidx.datastore.preferences.core.stringPreferencesKey("access_token")
+        val legacyRefresh = androidx.datastore.preferences.core.stringPreferencesKey("refresh_token")
+        val legacyUser = androidx.datastore.preferences.core.stringPreferencesKey("user_id")
+        val dataStoreField = Class.forName("app.strato.data.prefs.SettingsDataStoreKt")
+            .getDeclaredMethod("getStratoDataStore", Context::class.java)
+            .apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        val dataStore = dataStoreField.invoke(null, context)
+            as androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences>
+        dataStore.edit { it[legacy] = "old-access"; it[legacyRefresh] = "old-refresh"; it[legacyUser] = "u1" }
+
+        ds.migrateLegacyTokens()
+
+        assertEquals("old-access", store.read().accessToken)
+        assertEquals("old-refresh", store.read().refreshToken)
+        val after = dataStore.data.first()
+        assertNull(after[legacy])
+        assertNull(after[legacyRefresh])
+        assertEquals("old-access", ds.currentSettings().accessToken)
     }
 }

@@ -50,17 +50,19 @@ object ClipboardInspector {
         }
     }
 
+    /**
+     * First https URL in [text], or null. Plain http:// is deliberately not accepted (the app
+     * only stores https links); a bare domain is promoted to https only if it is the whole text.
+     */
     fun extractFirstUrl(text: String): String? {
         val trimmed = text.trim()
         val matcher = Patterns.WEB_URL.matcher(trimmed)
-        if (matcher.find()) {
+        while (matcher.find()) {
             val found = matcher.group()
-            if (found.startsWith("http://", ignoreCase = true) ||
-                found.startsWith("https://", ignoreCase = true)
-            ) {
+            if (found.startsWith("https://", ignoreCase = true)) {
                 return found
             }
-            // Only promote bare domains if the entire text is just the URL
+            if (found.startsWith("http://", ignoreCase = true)) continue
             if (found.equals(trimmed, ignoreCase = true) && found.contains(".")) {
                 return "https://$found"
             }

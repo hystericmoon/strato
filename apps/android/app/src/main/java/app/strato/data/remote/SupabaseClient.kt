@@ -2,41 +2,53 @@ package app.strato.data.remote
 
 import app.strato.data.prefs.AppSettings
 import app.strato.data.prefs.SettingsDataStore
+import app.strato.data.prefs.StoredSession
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Authenticator
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.Route
 import java.io.File
 import java.io.IOException
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class SupabaseApiException(
     message: String,
     val statusCode: Int = -1
-) : IOException(message)
+) : IOException(message) {
+    /**
+     * 4xx other than 408/429 will fail the same way every time, so retrying is pointless.
+     * Network errors (statusCode -1) and 5xx are retryable.
+     */
+    val isRetryable: Boolean
+        get() = statusCode !in 400..499 || statusCode == 408 || statusCode == 429
+}
 
 class SupabaseClient(
     private val settingsDataStore: SettingsDataStore,
     private val moshi: Moshi,
     baseClient: OkHttpClient? = null
 ) {
-    private val refreshMutex = Mutex()
+    /** Guards token refresh so concurrent 401s trigger exactly one refresh. */
+    private val refreshLock = Any()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val jpegMediaType = "image/jpeg".toMediaType()
+    private val sessionStore get() = settingsDataStore.sessionStore
 
     val okHttpClient: OkHttpClient = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)
+        .authenticator(SessionAuthenticator())
         .build()
 
     private val authResponseAdapter = moshi.adapter(SupabaseAuthResponse::class.java)
@@ -51,12 +63,17 @@ class SupabaseClient(
         Types.newParameterizedType(List::class.java, SupabaseItemDto::class.java)
     )
     private val createItemAdapter = moshi.adapter(CreateItemRequest::class.java)
+    private val softDeleteAdapter = moshi.adapter(SoftDeleteRequest::class.java)
+    private val signedUrlRequestAdapter = moshi.adapter(SignedUrlRequest::class.java)
+    private val signedUrlResponseAdapter = moshi.adapter(SignedUrlResponse::class.java)
+    private val scrapeRequestAdapter = moshi.adapter(ScrapeRequest::class.java)
+    private val scrapeResultAdapter = moshi.adapter(ScrapeResult::class.java)
 
     fun validateSupabaseUrl(rawUrl: String): String {
         val cleaned = rawUrl.trim().trimEnd('/')
         if (cleaned.isBlank()) {
             throw SupabaseApiException(
-                "SUPABASE_URL is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in the AI Studio Secrets panel."
+                "SUPABASE_URL is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in apps/android/.env and rebuild."
             )
         }
         val parsed = cleaned.toHttpUrlOrNull()
@@ -67,13 +84,15 @@ class SupabaseClient(
         return cleaned
     }
 
+    // ------------------------------------------------------------------ auth
+
     suspend fun signInWithPassword(email: String, password: String): SupabaseAuthResponse =
         withContext(Dispatchers.IO) {
             val settings = settingsDataStore.currentSettings()
             val baseUrl = validateSupabaseUrl(settings.supabaseUrl)
             if (settings.supabaseAnonKey.isBlank()) {
                 throw SupabaseApiException(
-                    "SUPABASE_ANON_KEY is missing. Set it in the AI Studio Secrets panel and rebuild."
+                    "SUPABASE_ANON_KEY is missing. Set it in apps/android/.env and rebuild."
                 )
             }
 
@@ -97,46 +116,14 @@ class SupabaseClient(
                 }
                 val parsed = authResponseAdapter.fromJson(bodyStr)
                     ?: throw SupabaseApiException("Empty auth response from Supabase.")
-                persistSession(parsed)
+                synchronized(refreshLock) { sessionStore.save(parsed.toStoredSession()) }
                 parsed
             }
         }
 
-    suspend fun refreshSession(): SupabaseAuthResponse = refreshMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val settings = settingsDataStore.currentSettings()
-            val baseUrl = validateSupabaseUrl(settings.supabaseUrl)
-            if (settings.refreshToken.isBlank()) {
-                throw SupabaseApiException("Session expired. Please sign in again.", 401)
-            }
-
-            val payload = refreshRequestAdapter.toJson(
-                RefreshTokenRequest(refreshToken = settings.refreshToken)
-            )
-            val request = Request.Builder()
-                .url("$baseUrl/auth/v1/token?grant_type=refresh_token")
-                .addHeader("apikey", settings.supabaseAnonKey)
-                .addHeader("Content-Type", "application/json")
-                .post(payload.toRequestBody(jsonMediaType))
-                .build()
-
-            okHttpClient.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    if (response.code == 400 || response.code == 401) {
-                        settingsDataStore.clearAuthSession()
-                    }
-                    throw SupabaseApiException(
-                        parseError(bodyStr, "Token refresh failed (${response.code})"),
-                        response.code
-                    )
-                }
-                val parsed = authResponseAdapter.fromJson(bodyStr)
-                    ?: throw SupabaseApiException("Invalid token refresh payload.")
-                persistSession(parsed)
-                parsed
-            }
-        }
+    /** Forces a token refresh (used by Settings and the proactive pre-expiry refresh). */
+    suspend fun refreshSession(): SupabaseAuthResponse = withContext(Dispatchers.IO) {
+        synchronized(refreshLock) { refreshLocked() }
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
@@ -156,233 +143,256 @@ class SupabaseClient(
         settingsDataStore.clearAuthSession()
     }
 
-    suspend fun fetchCollections(): List<SupabaseCollectionDto> = executeAuthed { settings, baseUrl ->
-        val request = Request.Builder()
-            .url("$baseUrl/rest/v1/collections?select=*&order=name.asc")
-            .addHeader("apikey", settings.supabaseAnonKey)
-            .addHeader("Authorization", "Bearer ${settings.accessToken}")
-            .addHeader("Accept", "application/json")
-            .get()
-            .build()
-
-        okHttpClient.newCall(request).execute().use { response ->
-            val bodyStr = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw SupabaseApiException(
-                    parseError(bodyStr, "Failed to load collections (${response.code})"),
-                    response.code
-                )
-            }
-            collectionListAdapter.fromJson(bodyStr).orEmpty()
-        }
-    }
-
-    suspend fun createCollection(name: String, color: String? = null): SupabaseCollectionDto =
-        executeAuthed { settings, baseUrl ->
-            val payload = createCollectionAdapter.toJson(
-                CreateCollectionRequest(
-                    name = name.trim(),
-                    color = color,
-                    userId = settings.userId
-                )
-            )
-            val request = Request.Builder()
-                .url("$baseUrl/rest/v1/collections")
-                .addHeader("apikey", settings.supabaseAnonKey)
-                .addHeader("Authorization", "Bearer ${settings.accessToken}")
-                .addHeader("Content-Type", "application/json")
-                .addHeader("Prefer", "return=representation")
-                .post(payload.toRequestBody(jsonMediaType))
-                .build()
-
-            okHttpClient.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw SupabaseApiException(
-                        parseError(bodyStr, "Failed to create collection (${response.code})"),
-                        response.code
-                    )
-                }
-                collectionListAdapter.fromJson(bodyStr)?.firstOrNull()
-                    ?: throw SupabaseApiException("Supabase did not return created collection.")
-            }
-        }
-
-    suspend fun fetchRecentItems(limit: Int = 100): List<SupabaseItemDto> =
-        executeAuthed { settings, baseUrl ->
-            val request = Request.Builder()
-                .url("$baseUrl/rest/v1/items?select=*&order=created_at.desc&limit=$limit")
-                .addHeader("apikey", settings.supabaseAnonKey)
-                .addHeader("Authorization", "Bearer ${settings.accessToken}")
-                .addHeader("Accept", "application/json")
-                .get()
-                .build()
-
-            okHttpClient.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw SupabaseApiException(
-                        parseError(bodyStr, "Failed to load items (${response.code})"),
-                        response.code
-                    )
-                }
-                itemListAdapter.fromJson(bodyStr).orEmpty()
-            }
-        }
-
-    suspend fun uploadImageToMediaBucket(
-        imageFile: File,
-        sanitizedFilename: String
-    ): UploadedMedia = executeAuthed { settings, baseUrl ->
-        val safeName = sanitizedFilename
-            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            .trim('_')
-            .ifBlank { "capture.jpg" }
-        val timestamp = System.currentTimeMillis()
-        // Required Supabase media bucket path convention: {user_id}/{timestamp}-{filename}
-        val storagePath = "${settings.userId}/$timestamp-$safeName"
-        val uploadUrl = "$baseUrl/storage/v1/object/media/$storagePath"
-
-        val request = Request.Builder()
-            .url(uploadUrl)
-            .addHeader("apikey", settings.supabaseAnonKey)
-            .addHeader("Authorization", "Bearer ${settings.accessToken}")
-            .addHeader("Content-Type", "image/jpeg")
-            .addHeader("x-upsert", "true")
-            .post(imageFile.asRequestBody(jpegMediaType))
-            .build()
-
-        okHttpClient.newCall(request).execute().use { response ->
-            val bodyStr = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw SupabaseApiException(
-                    parseError(bodyStr, "Media upload failed (${response.code})"),
-                    response.code
-                )
-            }
-            UploadedMedia(
-                storagePath = storagePath,
-                publicUrl = "$baseUrl/storage/v1/object/public/media/$storagePath"
-            )
-        }
-    }
-
-    suspend fun insertItem(
-        type: String,
-        title: String?,
-        url: String?,
-        content: String?,
-        imageUrl: String?,
-        collectionId: String?,
-        tags: List<String>
-    ): SupabaseItemDto = executeAuthed { settings, baseUrl ->
-        val payload = createItemAdapter.toJson(
-            CreateItemRequest(
-                userId = settings.userId,
-                type = type,
-                title = title?.takeIf { it.isNotBlank() },
-                url = url?.takeIf { it.isNotBlank() },
-                content = content?.takeIf { it.isNotBlank() },
-                imageUrl = imageUrl?.takeIf { it.isNotBlank() },
-                collectionId = collectionId?.takeIf { it.isNotBlank() },
-                tags = tags
-            )
+    /**
+     * Must be called with [refreshLock] held. Blocking by design: OkHttp's Authenticator is
+     * synchronous, and the encrypted session store is synchronous too, so no runBlocking.
+     */
+    private fun refreshLocked(): SupabaseAuthResponse {
+        val settings = AppSettings(
+            supabaseUrl = AppSettings.bakedSupabaseUrl(),
+            supabaseAnonKey = AppSettings.bakedSupabaseAnonKey()
         )
+        val baseUrl = validateSupabaseUrl(settings.supabaseUrl)
+        val session = sessionStore.read()
+        if (session.refreshToken.isBlank()) {
+            throw SupabaseApiException("Session expired. Please sign in again.", 401)
+        }
+        val payload = refreshRequestAdapter.toJson(RefreshTokenRequest(session.refreshToken))
         val request = Request.Builder()
-            .url("$baseUrl/rest/v1/items")
+            .url("$baseUrl/auth/v1/token?grant_type=refresh_token")
             .addHeader("apikey", settings.supabaseAnonKey)
-            .addHeader("Authorization", "Bearer ${settings.accessToken}")
             .addHeader("Content-Type", "application/json")
-            .addHeader("Prefer", "return=representation")
             .post(payload.toRequestBody(jsonMediaType))
             .build()
 
         okHttpClient.newCall(request).execute().use { response ->
             val bodyStr = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                if (response.code == 400 || response.code == 401) {
+                    // Refresh token revoked or already rotated: only a new sign-in helps.
+                    sessionStore.clear()
+                }
                 throw SupabaseApiException(
-                    parseError(bodyStr, "Failed to save item (${response.code})"),
+                    parseError(bodyStr, "Token refresh failed (${response.code})"),
                     response.code
                 )
             }
-            itemListAdapter.fromJson(bodyStr)?.firstOrNull()
-                ?: SupabaseItemDto(
-                    userId = settings.userId,
-                    type = type,
-                    title = title,
-                    url = url,
-                    content = content,
-                    imageUrl = imageUrl,
-                    collectionId = collectionId,
-                    tags = tags
-                )
+            val parsed = authResponseAdapter.fromJson(bodyStr)
+                ?: throw SupabaseApiException("Invalid token refresh payload.")
+            sessionStore.save(parsed.toStoredSession())
+            return parsed
         }
     }
 
-    suspend fun deleteItem(remoteId: String) = executeAuthed { settings, baseUrl ->
-        val encodedId = URLEncoder.encode(remoteId, "UTF-8")
-        val request = Request.Builder()
-            .url("$baseUrl/rest/v1/items?id=eq.$encodedId")
+    /**
+     * Retries a request once with a fresh access token after a 401. Requests that carry no
+     * Bearer token (sign-in, refresh) are never retried. If another thread already refreshed
+     * while we waited for the lock, its token is reused instead of refreshing again.
+     */
+    private inner class SessionAuthenticator : Authenticator {
+        override fun authenticate(route: Route?, response: Response): Request? {
+            val sentHeader = response.request.header("Authorization") ?: return null
+            val sentToken = sentHeader.removePrefix("Bearer ").trim()
+            if (response.priorResponse != null) return null // already retried once
+
+            val fresh = synchronized(refreshLock) {
+                val current = sessionStore.read().accessToken
+                if (current.isNotBlank() && current != sentToken) {
+                    current
+                } else {
+                    runCatching { refreshLocked().accessToken }.getOrNull()
+                }
+            } ?: return null
+
+            return response.request.newBuilder()
+                .header("Authorization", "Bearer $fresh")
+                .build()
+        }
+    }
+
+    // ----------------------------------------------------------- collections
+
+    /** One page of collections with `rev > afterRev`, ascending by rev. Includes tombstones. */
+    suspend fun fetchCollectionsPage(afterRev: Long, limit: Int = SYNC_PAGE_SIZE): List<SupabaseCollectionDto> =
+        executeAuthed { settings, baseUrl ->
+            val url = restUrl(baseUrl, "collections", afterRev, limit, settings.userId)
+            val request = authed(Request.Builder().url(url), settings)
+                .addHeader("Accept", "application/json")
+                .get()
+                .build()
+            execute(request, "Failed to load collections") { collectionListAdapter.fromJson(it).orEmpty() }
+        }
+
+    suspend fun createCollection(name: String, color: String? = null): SupabaseCollectionDto =
+        executeAuthed { settings, baseUrl ->
+            val payload = createCollectionAdapter.toJson(
+                CreateCollectionRequest(userId = settings.userId, name = name.trim(), color = color)
+            )
+            val request = authed(Request.Builder().url("$baseUrl/rest/v1/collections"), settings)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=representation")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            execute(request, "Failed to create collection") {
+                collectionListAdapter.fromJson(it)?.firstOrNull()
+                    ?: throw SupabaseApiException("Supabase did not return created collection.")
+            }
+        }
+
+    // ----------------------------------------------------------------- items
+
+    /** One page of items with `rev > afterRev`, ascending by rev. Includes tombstones. */
+    suspend fun fetchItemsPage(afterRev: Long, limit: Int = SYNC_PAGE_SIZE): List<SupabaseItemDto> =
+        executeAuthed { settings, baseUrl ->
+            val url = restUrl(baseUrl, "items", afterRev, limit, settings.userId)
+            val request = authed(Request.Builder().url(url), settings)
+                .addHeader("Accept", "application/json")
+                .get()
+                .build()
+            execute(request, "Failed to load items") { itemListAdapter.fromJson(it).orEmpty() }
+        }
+
+    /**
+     * Idempotent insert: the client-generated id plus `on_conflict=id` / merge-duplicates means
+     * a retry after a lost response updates the same row instead of failing or duplicating.
+     */
+    suspend fun upsertItem(body: CreateItemRequest): SupabaseItemDto =
+        executeAuthed { settings, baseUrl ->
+            val payload = createItemAdapter.toJson(body.copy(userId = settings.userId))
+            val request = authed(Request.Builder().url("$baseUrl/rest/v1/items?on_conflict=id"), settings)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            execute(request, "Failed to save item") {
+                itemListAdapter.fromJson(it)?.firstOrNull()
+                    ?: throw SupabaseApiException("Supabase did not return the saved item.")
+            }
+        }
+
+    /** Soft delete: sets deleted_at. Storage objects are intentionally left to the server. */
+    suspend fun softDeleteItem(remoteId: String, deletedAtIso: String) =
+        executeAuthed { settings, baseUrl ->
+            val url = "$baseUrl/rest/v1/items".toHttpUrlOrNull()!!.newBuilder()
+                .addQueryParameter("id", "eq.$remoteId")
+                .addQueryParameter("user_id", "eq.${settings.userId}")
+                .build()
+            val request = authed(Request.Builder().url(url), settings)
+                .addHeader("Content-Type", "application/json")
+                .patch(softDeleteAdapter.toJson(SoftDeleteRequest(deletedAtIso)).toRequestBody(jsonMediaType))
+                .build()
+            execute(request, "Failed to delete item") { }
+        }
+
+    // ----------------------------------------------------------------- media
+
+    /** Uploads to the private `media` bucket at `{user_id}/{epochMillis}-{safe-name}`. */
+    suspend fun uploadImageToMediaBucket(
+        imageFile: File,
+        fileName: String
+    ): UploadedMedia = executeAuthed { settings, baseUrl ->
+        val mediaPath = buildMediaPath(settings.userId, fileName)
+        val url = "$baseUrl/storage/v1/object/media".toHttpUrlOrNull()!!.newBuilder()
+            .apply { mediaPath.split('/').forEach { addPathSegment(it) } }
+            .build()
+        val request = authed(Request.Builder().url(url), settings)
+            .addHeader("Content-Type", "image/jpeg")
+            .post(imageFile.asRequestBody(jpegMediaType))
+            .build()
+        execute(request, "Media upload failed") { UploadedMedia(mediaPath) }
+    }
+
+    /** POST /storage/v1/object/sign/media/{path}; returns an absolute URL valid for [expiresInSeconds]. */
+    suspend fun createSignedMediaUrl(mediaPath: String, expiresInSeconds: Int = 3600): String =
+        executeAuthed { settings, baseUrl ->
+            val url = "$baseUrl/storage/v1/object/sign/media".toHttpUrlOrNull()!!.newBuilder()
+                .apply { mediaPath.split('/').forEach { addPathSegment(it) } }
+                .build()
+            val request = authed(Request.Builder().url(url), settings)
+                .addHeader("Content-Type", "application/json")
+                .post(signedUrlRequestAdapter.toJson(SignedUrlRequest(expiresInSeconds)).toRequestBody(jsonMediaType))
+                .build()
+            execute(request, "Failed to sign media URL") { body ->
+                val signed = signedUrlResponseAdapter.fromJson(body)?.signedUrl
+                    ?: throw SupabaseApiException("Supabase did not return a signed URL.")
+                resolveSignedUrl(baseUrl, signed)
+            }
+        }
+
+    // ---------------------------------------------------------------- scrape
+
+    /** Calls the `scrape` edge function. Returns null on any failure: scraping is best-effort. */
+    suspend fun scrapeLink(url: String): ScrapeResult? = runCatching {
+        executeAuthed { settings, baseUrl ->
+            val request = authed(Request.Builder().url("$baseUrl/functions/v1/scrape"), settings)
+                .addHeader("Content-Type", "application/json")
+                .post(scrapeRequestAdapter.toJson(ScrapeRequest(url)).toRequestBody(jsonMediaType))
+                .build()
+            execute(request, "Link preview failed") { scrapeResultAdapter.fromJson(it) }
+        }
+    }.getOrNull()
+
+    // --------------------------------------------------------------- helpers
+
+    private fun authed(builder: Request.Builder, settings: AppSettings): Request.Builder =
+        builder
             .addHeader("apikey", settings.supabaseAnonKey)
             .addHeader("Authorization", "Bearer ${settings.accessToken}")
-            .delete()
-            .build()
 
+    private fun <T> execute(request: Request, failureMessage: String, parse: (String) -> T): T =
         okHttpClient.newCall(request).execute().use { response ->
             val bodyStr = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 throw SupabaseApiException(
-                    parseError(bodyStr, "Failed to delete item (${response.code})"),
+                    parseError(bodyStr, "$failureMessage (${response.code})"),
                     response.code
                 )
             }
+            parse(bodyStr)
         }
-    }
 
     private suspend fun <T> executeAuthed(
         block: suspend (settings: AppSettings, baseUrl: String) -> T
     ): T = withContext(Dispatchers.IO) {
-        var settings = ensureFreshSession()
+        val settings = ensureFreshSession()
         val baseUrl = validateSupabaseUrl(settings.supabaseUrl)
-        try {
-            block(settings, baseUrl)
-        } catch (e: SupabaseApiException) {
-            if (e.statusCode == 401 && settings.refreshToken.isNotBlank()) {
-                refreshSession()
-                settings = settingsDataStore.currentSettings()
-                block(settings, baseUrl)
-            } else {
-                throw e
-            }
-        }
+        // 401s are handled by SessionAuthenticator (single refresh + one retry).
+        block(settings, baseUrl)
     }
 
+    /**
+     * Supabase Storage answers an expired JWT with 400 instead of 401, so the Authenticator
+     * never sees it. Refresh slightly before expiry to avoid that.
+     */
     private suspend fun ensureFreshSession(): AppSettings {
         val current = settingsDataStore.currentSettings()
         if (!current.isSignedIn) {
             throw SupabaseApiException("Not signed in to Supabase.", 401)
         }
-        val now = System.currentTimeMillis()
-        val expiresSoon = current.tokenExpiresAtMillis > 0L && now >= (current.tokenExpiresAtMillis - 60_000L)
+        val expiresSoon = current.tokenExpiresAtMillis > 0L &&
+            System.currentTimeMillis() >= current.tokenExpiresAtMillis - 60_000L
         if (expiresSoon && current.refreshToken.isNotBlank()) {
-            refreshSession()
+            synchronized(refreshLock) {
+                // Someone else may have refreshed while we waited.
+                val latest = sessionStore.read()
+                if (latest.accessToken == current.accessToken) refreshLocked()
+            }
             return settingsDataStore.currentSettings()
         }
         return current
     }
 
-    private suspend fun persistSession(response: SupabaseAuthResponse) {
+    private fun SupabaseAuthResponse.toStoredSession(): StoredSession {
         val expiresAtMillis = when {
-            response.expiresAt != null && response.expiresAt > 0L -> response.expiresAt * 1000L
-            response.expiresIn != null && response.expiresIn > 0L ->
-                System.currentTimeMillis() + (response.expiresIn * 1000L)
+            expiresAt != null && expiresAt > 0L -> expiresAt * 1000L
+            expiresIn != null && expiresIn > 0L -> System.currentTimeMillis() + expiresIn * 1000L
             else -> System.currentTimeMillis() + TimeUnit.HOURS.toMillis(1)
         }
-        settingsDataStore.saveAuthSession(
-            accessToken = response.accessToken,
-            refreshToken = response.refreshToken,
-            userId = response.user.id,
-            email = response.user.email.orEmpty(),
+        return StoredSession(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            userId = user.id,
+            email = user.email.orEmpty(),
             expiresAtMillis = expiresAtMillis
         )
     }
@@ -392,5 +402,37 @@ class SupabaseClient(
         return runCatching { errorAdapter.fromJson(body)?.readableMessage() }.getOrNull()
             ?.takeIf { it.isNotBlank() }
             ?: fallback
+    }
+
+    companion object {
+        const val SYNC_PAGE_SIZE = 500
+        const val MEDIA_BUCKET = "media"
+
+        /** Same rule as `buildMediaPath` in packages/shared/src/models.ts. */
+        fun buildMediaPath(userId: String, fileName: String, now: Long = System.currentTimeMillis()): String {
+            val safe = fileName.lowercase()
+                .replace(Regex("[^a-z0-9._-]+"), "-")
+                .trim('-')
+                .ifEmpty { "file" }
+            return "$userId/$now-$safe"
+        }
+
+        /** `signedURL` is relative to /storage/v1 (e.g. "/object/sign/media/uid/f.jpg?token=..."). */
+        fun resolveSignedUrl(baseUrl: String, signed: String): String = when {
+            signed.startsWith("https://") -> signed
+            signed.startsWith("/storage/v1/") -> baseUrl + signed
+            signed.startsWith("/") -> "$baseUrl/storage/v1$signed"
+            else -> "$baseUrl/storage/v1/$signed"
+        }
+
+        /** `rev=gt.{cursor}&order=rev.asc&limit=N&user_id=eq.{uid}` for [table]. */
+        fun restUrl(baseUrl: String, table: String, afterRev: Long, limit: Int, userId: String): HttpUrl =
+            "$baseUrl/rest/v1/$table".toHttpUrlOrNull()!!.newBuilder()
+                .addQueryParameter("select", "*")
+                .addQueryParameter("user_id", "eq.$userId")
+                .addQueryParameter("rev", "gt.$afterRev")
+                .addQueryParameter("order", "rev.asc")
+                .addQueryParameter("limit", limit.toString())
+                .build()
     }
 }

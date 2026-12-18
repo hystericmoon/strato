@@ -2,6 +2,8 @@ package app.strato.data.remote
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,6 +18,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class AppUpdateInfo(
@@ -25,6 +28,10 @@ data class AppUpdateInfo(
     val remoteVersionCode: Int,
     val apkDownloadUrl: String?,
     val apkFilename: String?,
+    /** Download URL of the `<apk-name>.sha256` release asset, if the release has one. */
+    val sha256AssetUrl: String? = null,
+    /** SHA-256 from a `sha256: <hex>` line in the release notes, if present. */
+    val sha256FromNotes: String? = null,
     val releasePageUrl: String
 )
 
@@ -110,6 +117,13 @@ class AppUpdateManager(
                         isTrustedDownloadUrl(asset.browserDownloadUrl)
                 }
 
+                val shaAsset = apkAsset?.let { apk ->
+                    dto.assets.firstOrNull { asset ->
+                        asset.name.equals("${apk.name}.sha256", ignoreCase = true) &&
+                            isTrustedDownloadUrl(asset.browserDownloadUrl)
+                    }
+                }
+
                 val remoteVersionCode = parseVersionCode(
                     tagName = dto.tagName,
                     body = dto.body,
@@ -128,6 +142,8 @@ class AppUpdateManager(
                             remoteVersionCode = maxOf(remoteVersionCode, BuildConfig.VERSION_CODE + 1),
                             apkDownloadUrl = apkAsset?.browserDownloadUrl,
                             apkFilename = apkAsset?.name,
+                            sha256AssetUrl = shaAsset?.browserDownloadUrl,
+                            sha256FromNotes = parseSha256FromNotes(dto.body),
                             releasePageUrl = dto.htmlUrl
                         )
                     )
@@ -144,11 +160,64 @@ class AppUpdateManager(
         }
     }
 
-    suspend fun downloadApk(
-        downloadUrl: String,
-        filename: String,
+    /**
+     * Downloads the release APK and refuses to hand it back unless
+     *  1. a SHA-256 was published for it (asset `<apk-name>.sha256` or a `sha256: <hex>` line in
+     *     the release notes) and the download matches, and
+     *  2. it is the same package, signed by the same certificate(s) as the installed app.
+     * The file is deleted on any failure. Throws [IOException] with a user-readable message.
+     */
+    suspend fun downloadVerifiedApk(
+        info: AppUpdateInfo,
         onProgress: (Float) -> Unit
     ): File = withContext(Dispatchers.IO) {
+        val downloadUrl = info.apkDownloadUrl ?: throw IOException("This release has no APK to install.")
+        val expectedSha = resolveExpectedSha256(info)
+            ?: throw IOException(
+                "Update refused: the release publishes no SHA-256 for the APK. " +
+                    "Add a ${info.apkFilename ?: "<apk-name>.apk"}.sha256 asset or a \"sha256: <hex>\" line to the release notes."
+            )
+        val apk = downloadApk(
+            downloadUrl = downloadUrl,
+            filename = info.apkFilename ?: "strato-${info.tagName}.apk",
+            expectedSha256 = expectedSha,
+            onProgress = onProgress
+        )
+        try {
+            verifySigningCertificate(apk)
+        } catch (e: Exception) {
+            apk.delete()
+            throw e
+        }
+        apk
+    }
+
+    private fun resolveExpectedSha256(info: AppUpdateInfo): String? {
+        info.sha256FromNotes?.let { return it }
+        val assetUrl = info.sha256AssetUrl ?: return null
+        if (!isTrustedDownloadUrl(assetUrl)) return null
+        val request = Request.Builder()
+            .url(assetUrl)
+            .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            // Checksum files are tiny; cap what we read.
+            val text = response.body?.source()?.let { src ->
+                src.request(4096)
+                src.buffer.readUtf8(minOf(src.buffer.size, 4096L))
+            }.orEmpty()
+            return parseSha256Token(text)
+        }
+    }
+
+    private fun downloadApk(
+        downloadUrl: String,
+        filename: String,
+        expectedSha256: String,
+        onProgress: (Float) -> Unit
+    ): File {
         if (!isTrustedDownloadUrl(downloadUrl)) {
             throw IOException("Blocked untrusted APK download host.")
         }
@@ -171,32 +240,93 @@ class AppUpdateManager(
             .get()
             .build()
 
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("APK download failed with HTTP ${response.code}.")
-            }
-            val body = response.body ?: throw IOException("Empty APK response body.")
-            val totalBytes = body.contentLength()
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("APK download failed with HTTP ${response.code}.")
+                }
+                val body = response.body ?: throw IOException("Empty APK response body.")
+                val totalBytes = body.contentLength()
 
-            body.byteStream().use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    val buffer = ByteArray(8192)
-                    var downloaded = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (totalBytes > 0L) {
-                            onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                body.byteStream().use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        val buffer = ByteArray(8192)
+                        var downloaded = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
+                            downloaded += read
+                            if (totalBytes > 0L) {
+                                onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                throw IOException("Update refused: the downloaded APK does not match its published SHA-256.")
+            }
+        } catch (e: Exception) {
+            targetFile.delete()
+            throw e
         }
         onProgress(1f)
-        targetFile
+        return targetFile
+    }
+
+    /** Throws unless [apk] is this app's package signed by exactly the installed signing certificates. */
+    private fun verifySigningCertificate(apk: File) {
+        val pm = context.packageManager
+        val candidate = readArchiveSigners(pm, apk.absolutePath)
+            ?: throw IOException("Update refused: could not read the APK's signing certificate.")
+        if (candidate.packageName != context.packageName) {
+            throw IOException("Update refused: the APK is for a different app (${candidate.packageName}).")
+        }
+        val installed = readInstalledSigners(pm)
+            ?: throw IOException("Update refused: could not read the installed app's signing certificate.")
+        if (!signersMatch(installed.signers, candidate.signers)) {
+            throw IOException("Update refused: the APK is signed with a different key than the installed app.")
+        }
+    }
+
+    private class SignerInfo(val packageName: String, val signers: Set<String>)
+
+    @Suppress("DEPRECATION")
+    private fun readArchiveSigners(pm: PackageManager, path: String): SignerInfo? {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val info = pm.getPackageArchiveInfo(path, flags) ?: return null
+        return SignerInfo(info.packageName, signerDigests(info))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readInstalledSigners(pm: PackageManager): SignerInfo? {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val info = runCatching { pm.getPackageInfo(context.packageName, flags) }.getOrNull() ?: return null
+        return SignerInfo(info.packageName, signerDigests(info))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info: PackageInfo): Set<String> {
+        val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // apkContentsSigners = the current signers; rotated-away certs are history we ignore.
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        }
+        return certs.orEmpty().map { sha256Hex(it.toByteArray()) }.toSet()
     }
 
     fun canInstallPackages(): Boolean {
@@ -231,6 +361,9 @@ class AppUpdateManager(
         }
         context.startActivity(installIntent)
     }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun isTrustedDownloadUrl(url: String): Boolean {
         val parsed = url.toHttpUrlOrNull() ?: return false
@@ -288,5 +421,22 @@ class AppUpdateManager(
                 if (file.isFile) file.delete()
             }
         }
+    }
+
+    companion object {
+        private val sha256Token = Regex("""\b([0-9a-fA-F]{64})\b""")
+        private val sha256NotesLine = Regex("""(?im)^\W*sha-?256\W*[:=]\s*([0-9a-f]{64})\b""")
+
+        /** First 64-hex token of a `sha256sum`-style file ("<hex>  name"), lowercased. */
+        fun parseSha256Token(text: String): String? =
+            sha256Token.find(text)?.groupValues?.get(1)?.lowercase()
+
+        /** `sha256: <hex>` (or `SHA-256 = <hex>`) on its own line in the release notes. */
+        fun parseSha256FromNotes(body: String?): String? =
+            body?.let { sha256NotesLine.find(it)?.groupValues?.get(1)?.lowercase() }
+
+        /** Same package must carry exactly the same signing certificate set; empty never matches. */
+        fun signersMatch(installed: Set<String>, candidate: Set<String>): Boolean =
+            candidate.isNotEmpty() && installed == candidate
     }
 }

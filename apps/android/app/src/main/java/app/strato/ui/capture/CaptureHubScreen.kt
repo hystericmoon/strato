@@ -536,7 +536,7 @@ private fun QueueItemCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.title ?: item.url ?: item.content ?: "Capture (${item.type})",
+                    text = item.title ?: item.url ?: item.description ?: "Capture (${item.type})",
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

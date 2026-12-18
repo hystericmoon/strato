@@ -72,7 +72,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import app.strato.StratoApp
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -506,9 +508,22 @@ private fun VaultCaptureCard(
     onRetry: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val imageModel: Any? = remember(item.localImagePath, item.remoteImageUrl) {
+    val appContext = LocalContext.current.applicationContext
+    // Local file first (offline), then a short-lived signed URL for the private bucket, then the
+    // external og:image. Signed URLs are cached in memory by the repository.
+    val imageModelState = produceState<Any?>(
+        initialValue = item.localImagePath?.let { File(it) }?.takeIf { it.exists() },
+        item.localImagePath, item.mediaPath, item.imageUrl
+    ) {
         val localFile = item.localImagePath?.let { File(it) }?.takeIf { it.exists() }
-        localFile ?: item.remoteImageUrl?.takeIf { it.isNotBlank() }
+        value = when {
+            localFile != null -> localFile
+            !item.mediaPath.isNullOrBlank() -> {
+                val repo = (appContext as StratoApp).container.vaultRepository
+                repo.signedMediaUrl(item.mediaPath) ?: item.imageUrl?.takeIf { it.startsWith("https://") }
+            }
+            else -> item.imageUrl?.takeIf { it.startsWith("https://") }
+        }
     }
     val formattedDate = remember(item.createdAt) {
         vaultItemDateFormat.get()?.format(Date(item.createdAt)).orEmpty()
@@ -582,6 +597,7 @@ private fun VaultCaptureCard(
                 ItemSyncBadge(status = item.syncStatus)
             }
 
+            val imageModel = imageModelState.value
             if (imageModel != null) {
                 AsyncImage(
                     model = imageModel,
@@ -637,9 +653,9 @@ private fun VaultCaptureCard(
                 }
             }
 
-            if (!item.content.isNullOrBlank() && item.content != item.title) {
+            if (!item.description.isNullOrBlank() && item.description != item.title) {
                 Text(
-                    text = item.content,
+                    text = item.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 4,
@@ -706,7 +722,7 @@ private fun VaultCaptureCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val copyTarget = item.url ?: item.content ?: item.remoteImageUrl
+                val copyTarget = item.url ?: item.description ?: item.imageUrl
                 if (!copyTarget.isNullOrBlank()) {
                     IconButton(onClick = { onCopyText(copyTarget) }) {
                         Icon(

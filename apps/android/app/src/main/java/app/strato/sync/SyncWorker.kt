@@ -24,13 +24,21 @@ class SyncWorker(
         val syncOutcome = repository.syncAllNow()
         return when {
             syncOutcome.isSuccess -> Result.success()
-            syncOutcome.retryable -> Result.retry()
+            syncOutcome.retryable && runAttemptCount + 1 < MAX_ATTEMPTS -> Result.retry()
+            syncOutcome.retryable -> {
+                // Out of attempts: show stuck captures as FAILED so the user can retry by hand.
+                repository.markRetriesExhausted()
+                Result.failure()
+            }
             else -> Result.failure()
         }
     }
 
     companion object {
-        private const val UNIQUE_SYNC_WORK = "clipvault_supabase_sync"
+        /** Total attempts (first run + backoff retries) before giving up automatically. */
+        const val MAX_ATTEMPTS = 5
+
+        private const val UNIQUE_SYNC_WORK = "strato_supabase_sync"
 
         fun enqueue(context: Context) {
             runCatching {

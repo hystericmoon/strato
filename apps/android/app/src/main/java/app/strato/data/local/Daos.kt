@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -22,16 +21,8 @@ interface CollectionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(collection: CollectionEntity)
 
-    @Query("DELETE FROM collections")
-    suspend fun clearAll()
-
-    @Transaction
-    suspend fun replaceAll(collections: List<CollectionEntity>) {
-        clearAll()
-        if (collections.isNotEmpty()) {
-            upsertAll(collections)
-        }
-    }
+    @Query("DELETE FROM collections WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
 }
 
 @Dao
@@ -45,7 +36,8 @@ interface CaptureItemDao {
     @Query("SELECT COUNT(*) FROM capture_items WHERE syncStatus IN ('PENDING', 'FAILED')")
     fun observePendingCount(): Flow<Int>
 
-    @Query("SELECT * FROM capture_items WHERE syncStatus IN ('PENDING', 'FAILED') ORDER BY createdAt ASC")
+    /** Only PENDING: FAILED items are non-retryable until the user retries them explicitly. */
+    @Query("SELECT * FROM capture_items WHERE syncStatus = 'PENDING' ORDER BY createdAt ASC")
     suspend fun getPendingItems(): List<CaptureItemEntity>
 
     @Query("SELECT * FROM capture_items WHERE localId = :localId LIMIT 1")
@@ -53,6 +45,9 @@ interface CaptureItemDao {
 
     @Query("SELECT * FROM capture_items WHERE remoteId = :remoteId LIMIT 1")
     suspend fun getByRemoteId(remoteId: String): CaptureItemEntity?
+
+    @Query("SELECT * FROM capture_items WHERE remoteId IN (:remoteIds)")
+    suspend fun getByRemoteIds(remoteIds: List<String>): List<CaptureItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: CaptureItemEntity)
@@ -74,19 +69,27 @@ interface CaptureItemDao {
         updatedAt: Long = System.currentTimeMillis()
     )
 
+    /** An image that already reached the bucket must not be uploaded again on retry. */
+    @Query("UPDATE capture_items SET mediaPath = :mediaPath, updatedAt = :updatedAt WHERE localId = :localId")
+    suspend fun updateUploadedMedia(
+        localId: String,
+        mediaPath: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
     @Query(
         """
         UPDATE capture_items
-        SET remoteImageUrl = :remoteImageUrl,
-            storagePath = :storagePath,
+        SET title = :title, titleIsAuto = 0, description = :description, imageUrl = :imageUrl,
             updatedAt = :updatedAt
         WHERE localId = :localId
         """
     )
-    suspend fun updateUploadedMedia(
+    suspend fun updateScraped(
         localId: String,
-        remoteImageUrl: String,
-        storagePath: String,
+        title: String?,
+        description: String?,
+        imageUrl: String?,
         updatedAt: Long = System.currentTimeMillis()
     )
 
@@ -94,8 +97,10 @@ interface CaptureItemDao {
         """
         UPDATE capture_items
         SET remoteId = :remoteId,
-            remoteImageUrl = :remoteImageUrl,
-            storagePath = :storagePath,
+            userId = :userId,
+            imageUrl = :imageUrl,
+            mediaPath = :mediaPath,
+            rev = :rev,
             syncStatus = 'SYNCED',
             lastError = NULL,
             updatedAt = :updatedAt
@@ -105,17 +110,27 @@ interface CaptureItemDao {
     suspend fun markSynced(
         localId: String,
         remoteId: String?,
-        remoteImageUrl: String?,
-        storagePath: String?,
+        userId: String?,
+        imageUrl: String?,
+        mediaPath: String?,
+        rev: Long = 0L,
         updatedAt: Long = System.currentTimeMillis()
     )
 
     @Query("DELETE FROM capture_items WHERE localId = :localId")
     suspend fun deleteByLocalId(localId: String)
 
+    /** Tombstone from the server. Pending local rows are left alone. */
+    @Query("DELETE FROM capture_items WHERE remoteId IN (:remoteIds) AND syncStatus = 'SYNCED'")
+    suspend fun deleteSyncedByRemoteIds(remoteIds: List<String>)
+
     @Query("DELETE FROM capture_items WHERE syncStatus = 'SYNCED'")
     suspend fun clearSyncedItems()
 
     @Query("UPDATE capture_items SET syncStatus = 'PENDING', lastError = NULL WHERE syncStatus = 'FAILED'")
     suspend fun resetFailedToPending()
+
+    /** A process death mid-sync leaves SYNCING rows behind. */
+    @Query("UPDATE capture_items SET syncStatus = 'PENDING' WHERE syncStatus = 'SYNCING'")
+    suspend fun resetSyncingToPending()
 }

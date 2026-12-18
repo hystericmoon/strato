@@ -7,21 +7,27 @@ import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CaptureType
 import app.strato.data.local.CollectionDao
 import app.strato.data.local.CollectionEntity
+import app.strato.data.local.SOURCE_ANDROID
 import app.strato.data.local.SyncStatus
+import app.strato.data.local.parseTags
+import app.strato.data.media.SignedUrlCache
 import app.strato.data.prefs.AppSettings
 import app.strato.data.prefs.SettingsDataStore
+import app.strato.data.remote.CreateItemRequest
 import app.strato.data.remote.SupabaseApiException
 import app.strato.data.remote.SupabaseClient
+import app.strato.data.remote.SupabaseCollectionDto
+import app.strato.data.remote.SupabaseItemDto
 import app.strato.data.util.ClipboardInspector
 import app.strato.data.util.ImageProcessor
+import app.strato.data.util.IsoTime
 import app.strato.sync.SyncWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
+import java.io.IOException
 import java.util.UUID
 
 data class SyncOutcome(
@@ -33,6 +39,9 @@ data class SyncOutcome(
     val errorMessage: String? = null
 )
 
+/** A failure that will fail identically on every retry (e.g. the local file is gone). */
+class NonRetryableSyncException(message: String) : Exception(message)
+
 class VaultRepository(
     private val context: Context,
     private val collectionDao: CollectionDao,
@@ -43,6 +52,10 @@ class VaultRepository(
 ) {
     private val syncMutex = Mutex()
 
+    private val signedUrls = SignedUrlCache { path, ttl ->
+        supabaseClient.createSignedMediaUrl(path, ttl)
+    }
+
     val settingsFlow: Flow<AppSettings> = settingsDataStore.settingsFlow
     val collectionsFlow: Flow<List<CollectionEntity>> = collectionDao.observeAll()
     val itemsFlow: Flow<List<CaptureItemEntity>> = captureItemDao.observeAll()
@@ -50,6 +63,16 @@ class VaultRepository(
     val pendingCountFlow: Flow<Int> = captureItemDao.observePendingCount()
 
     suspend fun currentSettings(): AppSettings = settingsDataStore.currentSettings()
+
+    /** Signed, cached URL for an object in the private `media` bucket; null if it cannot be signed. */
+    suspend fun signedMediaUrl(mediaPath: String): String? =
+        try {
+            signedUrls.get(mediaPath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
 
     suspend fun signIn(email: String, password: String): Result<Unit> = runCatching {
         supabaseClient.signInWithPassword(email, password)
@@ -62,17 +85,12 @@ class VaultRepository(
 
     suspend fun signOut() {
         supabaseClient.signOut()
+        signedUrls.clear()
     }
 
     suspend fun createCollection(name: String, color: String? = null): Result<CollectionEntity> =
         runCatching {
-            val dto = supabaseClient.createCollection(name, color)
-            val entity = CollectionEntity(
-                id = dto.id,
-                name = dto.name,
-                color = dto.color,
-                icon = dto.icon
-            )
+            val entity = supabaseClient.createCollection(name, color).toEntity()
             collectionDao.upsert(entity)
             entity
         }
@@ -92,52 +110,48 @@ class VaultRepository(
         val trimmedInput = rawTextOrUrl.trim()
 
         var preparedLocalPath: String? = null
-        var captureType: String
+        val captureType: String
         var resolvedUrl: String? = null
-        var resolvedContent: String? = null
+        var resolvedDescription: String? = null
 
         if (imageUri != null) {
             val prepared = imageProcessor.compressUriToPendingFile(imageUri)
             preparedLocalPath = prepared.localFile.absolutePath
             captureType = CaptureType.IMAGE
-            resolvedContent = trimmedInput.takeIf { it.isNotBlank() }
+            resolvedDescription = trimmedInput.takeIf { it.isNotBlank() }
         } else {
             val extractedUrl = ClipboardInspector.extractFirstUrl(trimmedInput)
             if (extractedUrl != null) {
                 captureType = CaptureType.LINK
                 resolvedUrl = extractedUrl
-                resolvedContent = trimmedInput.takeIf { it != extractedUrl }
+                resolvedDescription = trimmedInput.takeIf { it != extractedUrl }
             } else {
                 captureType = CaptureType.NOTE
-                resolvedContent = trimmedInput
+                resolvedDescription = trimmedInput
             }
         }
 
-        if (captureType != CaptureType.IMAGE && resolvedUrl.isNullOrBlank() && resolvedContent.isNullOrBlank()) {
-            throw IllegalArgumentException("Enter a URL, note, or attach an image to save.")
+        if (captureType != CaptureType.IMAGE && resolvedUrl.isNullOrBlank() && resolvedDescription.isNullOrBlank()) {
+            throw IllegalArgumentException("Enter an https link, a note, or attach an image to save.")
         }
 
-        val normalizedTags = tagsInput
-            .split(",", " ")
-            .map { it.trim().removePrefix("#") }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .joinToString(",")
-
+        val userTitle = title?.trim()?.takeIf { it.isNotBlank() }
+        val now = System.currentTimeMillis()
         val entity = CaptureItemEntity(
             localId = UUID.randomUUID().toString(),
             userId = settings.userId.takeIf { it.isNotBlank() },
             type = captureType,
-            title = title?.trim()?.takeIf { it.isNotBlank() }
-                ?: deriveDefaultTitle(captureType, resolvedUrl, resolvedContent),
+            title = userTitle ?: deriveDefaultTitle(captureType, resolvedUrl, resolvedDescription),
+            titleIsAuto = userTitle == null,
             url = resolvedUrl,
-            content = resolvedContent,
+            description = resolvedDescription,
             localImagePath = preparedLocalPath,
             collectionId = collectionId?.takeIf { it.isNotBlank() },
-            tagsCsv = normalizedTags,
+            tagsCsv = parseTags(tagsInput).joinToString(","),
+            source = SOURCE_ANDROID,
             syncStatus = SyncStatus.PENDING,
-            createdAt = System.currentTimeMillis(),
-            updatedAt = System.currentTimeMillis()
+            createdAt = now,
+            updatedAt = now
         )
 
         captureItemDao.insert(entity)
@@ -155,10 +169,21 @@ class VaultRepository(
         SyncWorker.enqueue(context)
     }
 
+    /** Called by the worker when WorkManager gives up: surface the stuck items for manual retry. */
+    suspend fun markRetriesExhausted() {
+        captureItemDao.getPendingItems()
+            .filter { it.lastError != null }
+            .forEach { captureItemDao.updateSyncState(it.localId, SyncStatus.FAILED, it.lastError) }
+    }
+
+    /** Soft delete on the server (`deleted_at`), hard delete locally. Storage objects are untouched. */
     suspend fun deleteItem(item: CaptureItemEntity): Result<Unit> = runCatching {
-        val settings = settingsDataStore.currentSettings()
-        if (item.remoteId != null && settings.isSignedIn) {
-            supabaseClient.deleteItem(item.remoteId)
+        if (item.remoteId != null) {
+            val settings = settingsDataStore.currentSettings()
+            if (!settings.isSignedIn) {
+                throw IllegalStateException("Sign in to delete synced items.")
+            }
+            supabaseClient.softDeleteItem(item.remoteId, IsoTime.format(System.currentTimeMillis()))
         }
         item.localImagePath?.let { path ->
             runCatching { File(path).delete() }
@@ -167,8 +192,8 @@ class VaultRepository(
     }
 
     /**
-     * Pushes all PENDING/FAILED captures (uploading compressed images to media/{user_id}/{timestamp}-{filename}
-     * first) and pulls the latest collections and recent items from Supabase.
+     * 1. Push PENDING captures (upload image to the private bucket, scrape link metadata, upsert).
+     * 2. Pull collections, then items, with `rev > cursor`, 500 per page, until a short page.
      */
     suspend fun syncAllNow(): SyncOutcome = syncMutex.withLock {
         val settings = settingsDataStore.currentSettings()
@@ -184,121 +209,41 @@ class VaultRepository(
         var anyRetryableFailure = false
         var lastErrorMsg: String? = null
 
-        // 1. Push pending/failed offline captures
-        val pendingItems = captureItemDao.getPendingItems()
-        for (item in pendingItems) {
+        captureItemDao.resetSyncingToPending()
+
+        for (item in captureItemDao.getPendingItems()) {
             captureItemDao.updateSyncState(item.localId, SyncStatus.SYNCING, null)
             try {
-                var uploadedUrl = item.remoteImageUrl
-                var uploadedStoragePath = item.storagePath
-
-                if (item.type == CaptureType.IMAGE && uploadedUrl.isNullOrBlank()) {
-                    val localPath = item.localImagePath
-                        ?: throw IllegalStateException("Local image file missing for upload.")
-                    val file = File(localPath)
-                    if (!file.exists()) {
-                        throw IllegalStateException("Compressed image file no longer exists.")
-                    }
-                    val upload = supabaseClient.uploadImageToMediaBucket(
-                        imageFile = file,
-                        sanitizedFilename = file.name.substringAfter("_", file.name)
-                    )
-                    uploadedUrl = upload.publicUrl
-                    uploadedStoragePath = upload.storagePath
-                    captureItemDao.updateUploadedMedia(
-                        localId = item.localId,
-                        remoteImageUrl = upload.publicUrl,
-                        storagePath = upload.storagePath
-                    )
-                }
-
-                val inserted = supabaseClient.insertItem(
-                    type = item.type,
-                    title = item.title,
-                    url = item.url,
-                    content = item.content,
-                    imageUrl = uploadedUrl,
-                    collectionId = item.collectionId,
-                    tags = item.tagList()
-                )
-
-                captureItemDao.markSynced(
-                    localId = item.localId,
-                    remoteId = inserted.id,
-                    remoteImageUrl = inserted.imageUrl ?: uploadedUrl,
-                    storagePath = uploadedStoragePath
-                )
+                pushItem(item, settings)
                 uploadedCount++
+            } catch (e: CancellationException) {
+                captureItemDao.updateSyncState(item.localId, SyncStatus.PENDING, null)
+                throw e
             } catch (e: Exception) {
                 val msg = e.message ?: "Sync failed"
                 lastErrorMsg = msg
-                captureItemDao.updateSyncState(item.localId, SyncStatus.FAILED, msg)
-                if (e !is SupabaseApiException || e.statusCode !in 400..499 || e.statusCode == 408 || e.statusCode == 429) {
+                if (isRetryable(e)) {
+                    // Stays in the queue; WorkManager backoff will bring us back.
+                    captureItemDao.updateSyncState(item.localId, SyncStatus.PENDING, msg)
                     anyRetryableFailure = true
+                } else {
+                    captureItemDao.updateSyncState(item.localId, SyncStatus.FAILED, msg)
                 }
             }
         }
 
-        // 2. Pull collections & recent items from Supabase
         var pulledCollections = 0
         var pulledItems = 0
         try {
-            val remoteCollections = supabaseClient.fetchCollections()
-            val mappedCollections = remoteCollections.map { dto ->
-                CollectionEntity(
-                    id = dto.id,
-                    name = dto.name,
-                    color = dto.color,
-                    icon = dto.icon
-                )
-            }
-            collectionDao.replaceAll(mappedCollections)
-            pulledCollections = mappedCollections.size
-
-            val remoteItems = supabaseClient.fetchRecentItems(limit = 100)
-            val nowMillis = System.currentTimeMillis()
-            val mappedItems = remoteItems.mapNotNull { dto ->
-                val remoteId = dto.id ?: return@mapNotNull null
-                val existing = captureItemDao.getByRemoteId(remoteId)
-                val parsedTimestamp = parseIsoTimestamp(dto.createdAt)
-                    ?: existing?.createdAt
-                    ?: nowMillis
-                CaptureItemEntity(
-                    localId = existing?.localId ?: remoteId,
-                    remoteId = remoteId,
-                    userId = dto.userId ?: settings.userId,
-                    type = dto.type ?: when {
-                        !dto.imageUrl.isNullOrBlank() -> CaptureType.IMAGE
-                        !dto.url.isNullOrBlank() -> CaptureType.LINK
-                        else -> CaptureType.NOTE
-                    },
-                    title = dto.title ?: deriveDefaultTitle(
-                        dto.type ?: CaptureType.NOTE,
-                        dto.url,
-                        dto.content
-                    ),
-                    url = dto.url,
-                    content = dto.content,
-                    localImagePath = existing?.localImagePath,
-                    remoteImageUrl = dto.imageUrl,
-                    storagePath = existing?.storagePath,
-                    collectionId = dto.collectionId,
-                    tagsCsv = dto.tags.orEmpty().joinToString(","),
-                    syncStatus = SyncStatus.SYNCED,
-                    lastError = null,
-                    createdAt = parsedTimestamp,
-                    updatedAt = nowMillis
-                )
-            }
-            if (mappedItems.isNotEmpty()) {
-                captureItemDao.insertAll(mappedItems)
-            }
-            pulledItems = mappedItems.size
+            pulledCollections = pullCollections(settings.userId)
+            pulledItems = pullItems(settings.userId)
             cleanupOrphanedUploads()
             settingsDataStore.setLastSyncEpochMillis(System.currentTimeMillis())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             lastErrorMsg = e.message ?: "Unable to refresh data from Supabase."
-            anyRetryableFailure = e !is SupabaseApiException || e.statusCode !in 400..499
+            if (isRetryable(e)) anyRetryableFailure = true
         }
 
         SyncOutcome(
@@ -311,25 +256,180 @@ class VaultRepository(
         )
     }
 
-    private fun deriveDefaultTitle(type: String, url: String?, content: String?): String {
+    private suspend fun pushItem(item: CaptureItemEntity, settings: AppSettings) {
+        var current = item
+
+        if (current.type == CaptureType.IMAGE && current.mediaPath.isNullOrBlank()) {
+            val localPath = current.localImagePath
+                ?: throw NonRetryableSyncException("Local image file is missing, so it cannot be uploaded.")
+            val file = File(localPath)
+            if (!file.exists()) {
+                throw NonRetryableSyncException("Local image file no longer exists, so it cannot be uploaded.")
+            }
+            val upload = supabaseClient.uploadImageToMediaBucket(
+                imageFile = file,
+                fileName = file.name.substringAfter("_", file.name)
+            )
+            captureItemDao.updateUploadedMedia(current.localId, upload.mediaPath)
+            current = current.copy(mediaPath = upload.mediaPath)
+        }
+
+        if (current.type == CaptureType.LINK && current.titleIsAuto && !current.url.isNullOrBlank()) {
+            // Best effort: scrape() returning null (offline function, blocked site) is not an error.
+            val scraped = supabaseClient.scrapeLink(current.url!!)
+            if (scraped != null) {
+                val title = scraped.title?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+                val description = current.description ?: scraped.description?.trim()?.takeIf { it.isNotEmpty() }
+                val image = scraped.imageUrl?.takeIf { it.startsWith("https://") }
+                captureItemDao.updateScraped(
+                    localId = current.localId,
+                    title = title ?: current.title,
+                    description = description,
+                    imageUrl = image ?: current.imageUrl
+                )
+                current = current.copy(
+                    title = title ?: current.title,
+                    description = description,
+                    imageUrl = image ?: current.imageUrl
+                )
+            }
+        }
+
+        val saved = supabaseClient.upsertItem(
+            CreateItemRequest(
+                id = current.remoteId ?: current.localId,
+                userId = settings.userId,
+                collectionId = current.collectionId,
+                type = current.type,
+                url = current.url,
+                title = current.title.orEmpty().take(500),
+                description = current.description?.take(20000),
+                imageUrl = current.imageUrl,
+                mediaPath = current.mediaPath,
+                tags = current.tagList(),
+                isFavorite = current.isFavorite,
+                source = current.source ?: SOURCE_ANDROID,
+                createdAt = IsoTime.format(current.createdAt)
+            )
+        )
+        captureItemDao.markSynced(
+            localId = current.localId,
+            remoteId = saved.id,
+            userId = saved.userId ?: settings.userId,
+            imageUrl = saved.imageUrl ?: current.imageUrl,
+            mediaPath = saved.mediaPath ?: current.mediaPath,
+            rev = saved.rev
+        )
+    }
+
+    private suspend fun pullCollections(userId: String): Int {
+        var cursor = settingsDataStore.getSyncCursor(TABLE_COLLECTIONS, userId)
+        var total = 0
+        while (true) {
+            val page = supabaseClient.fetchCollectionsPage(cursor, PAGE_SIZE)
+            if (page.isEmpty()) break
+            val (tombstones, live) = page.partition { it.deletedAt != null }
+            if (tombstones.isNotEmpty()) collectionDao.deleteByIds(tombstones.map { it.id })
+            if (live.isNotEmpty()) collectionDao.upsertAll(live.map { it.toEntity() })
+            total += page.size
+            val next = page.maxOf { it.rev }
+            if (next <= cursor) break
+            cursor = next
+            settingsDataStore.setSyncCursor(TABLE_COLLECTIONS, userId, cursor)
+            if (page.size < PAGE_SIZE) break
+        }
+        return total
+    }
+
+    private suspend fun pullItems(userId: String): Int {
+        var cursor = settingsDataStore.getSyncCursor(TABLE_ITEMS, userId)
+        var total = 0
+        while (true) {
+            val page = supabaseClient.fetchItemsPage(cursor, PAGE_SIZE)
+            if (page.isEmpty()) break
+            applyItemPage(page, userId)
+            total += page.size
+            val next = page.maxOf { it.rev }
+            if (next <= cursor) break
+            cursor = next
+            settingsDataStore.setSyncCursor(TABLE_ITEMS, userId, cursor)
+            if (page.size < PAGE_SIZE) break
+        }
+        return total
+    }
+
+    private suspend fun applyItemPage(page: List<SupabaseItemDto>, userId: String) {
+        val existingByRemote = captureItemDao.getByRemoteIds(page.map { it.id }).associateBy { it.remoteId }
+        val (tombstones, live) = page.partition { it.deletedAt != null }
+
+        tombstones.forEach { dto ->
+            existingByRemote[dto.id]
+                ?.takeIf { it.syncStatus == SyncStatus.SYNCED }
+                ?.localImagePath
+                ?.let { runCatching { File(it).delete() } }
+        }
+        if (tombstones.isNotEmpty()) captureItemDao.deleteSyncedByRemoteIds(tombstones.map { it.id })
+
+        val now = System.currentTimeMillis()
+        val mapped = live.mapNotNull { dto ->
+            val existing = existingByRemote[dto.id]
+            // Never overwrite a local capture that has not finished syncing.
+            if (existing != null && existing.syncStatus != SyncStatus.SYNCED) return@mapNotNull null
+            val type = dto.type ?: when {
+                !dto.mediaPath.isNullOrBlank() || !dto.imageUrl.isNullOrBlank() -> CaptureType.IMAGE
+                !dto.url.isNullOrBlank() -> CaptureType.LINK
+                else -> CaptureType.NOTE
+            }
+            CaptureItemEntity(
+                localId = existing?.localId ?: dto.id,
+                remoteId = dto.id,
+                userId = dto.userId ?: userId,
+                type = type,
+                title = dto.title?.takeIf { it.isNotBlank() }
+                    ?: deriveDefaultTitle(type, dto.url, dto.description),
+                titleIsAuto = false,
+                url = dto.url,
+                description = dto.description,
+                localImagePath = existing?.localImagePath,
+                imageUrl = dto.imageUrl,
+                mediaPath = dto.mediaPath,
+                collectionId = dto.collectionId,
+                tagsCsv = dto.tags.orEmpty().joinToString(","),
+                isFavorite = dto.isFavorite,
+                source = dto.source,
+                syncStatus = SyncStatus.SYNCED,
+                lastError = null,
+                createdAt = IsoTime.parse(dto.createdAt) ?: existing?.createdAt ?: now,
+                updatedAt = IsoTime.parse(dto.updatedAt) ?: now,
+                rev = dto.rev
+            )
+        }
+        if (mapped.isNotEmpty()) captureItemDao.insertAll(mapped)
+    }
+
+    private fun SupabaseCollectionDto.toEntity(): CollectionEntity {
+        val now = System.currentTimeMillis()
+        return CollectionEntity(
+            id = id,
+            parentId = parentId,
+            name = name,
+            color = color,
+            icon = icon,
+            createdAt = IsoTime.parse(createdAt) ?: now,
+            updatedAt = IsoTime.parse(updatedAt) ?: now,
+            rev = rev
+        )
+    }
+
+    private fun deriveDefaultTitle(type: String, url: String?, description: String?): String {
         return when (type) {
             CaptureType.LINK -> {
                 val host = runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull()
                 host ?: url?.take(48) ?: "Saved Link"
             }
-            CaptureType.IMAGE -> content?.take(48)?.ifBlank { null } ?: "Captured Image"
-            else -> content?.lineSequence()?.firstOrNull()?.take(60)?.ifBlank { null } ?: "Quick Note"
+            CaptureType.IMAGE -> description?.take(48)?.ifBlank { null } ?: "Captured Image"
+            else -> description?.lineSequence()?.firstOrNull()?.take(60)?.ifBlank { null } ?: "Quick Note"
         }
-    }
-
-    private fun parseIsoTimestamp(iso: String?): Long? {
-        if (iso.isNullOrBlank()) return null
-        val formatters = isoDateFormatters.get() ?: return null
-        for (formatter in formatters) {
-            val parsed = runCatching { formatter.parse(iso)?.time }.getOrNull()
-            if (parsed != null) return parsed
-        }
-        return null
     }
 
     private suspend fun cleanupOrphanedUploads() {
@@ -350,19 +450,16 @@ class VaultRepository(
     }
 
     companion object {
-        private val isoDateFormatters = object : ThreadLocal<List<SimpleDateFormat>>() {
-            override fun initialValue(): List<SimpleDateFormat> {
-                val utc = TimeZone.getTimeZone("UTC")
-                return listOf(
-                    "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
-                    "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-                    "yyyy-MM-dd'T'HH:mm:ssXXX",
-                    "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-                    "yyyy-MM-dd'T'HH:mm:ss'Z'"
-                ).map { pattern ->
-                    SimpleDateFormat(pattern, Locale.US).apply { timeZone = utc }
-                }
-            }
+        private const val TABLE_COLLECTIONS = "collections"
+        private const val TABLE_ITEMS = "items"
+        private const val PAGE_SIZE = SupabaseClient.SYNC_PAGE_SIZE
+
+        /** 4xx except 408/429 and local-file problems are permanent; network errors and 5xx are not. */
+        fun isRetryable(e: Exception): Boolean = when (e) {
+            is SupabaseApiException -> e.isRetryable
+            is NonRetryableSyncException -> false
+            is IOException -> true
+            else -> false
         }
     }
 }

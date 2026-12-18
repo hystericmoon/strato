@@ -92,7 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val matchesQuery = q.isEmpty() ||
                 item.title.orEmpty().lowercase().contains(q) ||
                 item.url.orEmpty().lowercase().contains(q) ||
-                item.content.orEmpty().lowercase().contains(q) ||
+                item.description.orEmpty().lowercase().contains(q) ||
                 item.tagsCsv.lowercase().contains(q)
             matchesCollection && matchesType && matchesQuery
         }
@@ -371,8 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadAndInstallUpdate() {
         val info = _updateState.value.updateInfo ?: return
-        val downloadUrl = info.apkDownloadUrl ?: return
-        val filename = info.apkFilename ?: "strato-${info.tagName}.apk"
+        if (info.apkDownloadUrl == null) return
 
         if (!updateManager.canInstallPackages()) {
             _updateState.value = _updateState.value.copy(
@@ -388,9 +387,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 downloadError = null
             )
             try {
-                val apkFile = updateManager.downloadApk(
-                    downloadUrl = downloadUrl,
-                    filename = filename,
+                val apkFile = updateManager.downloadVerifiedApk(
+                    info = info,
                     onProgress = { progress ->
                         _updateState.value = _updateState.value.copy(downloadProgress = progress)
                     }
@@ -409,8 +407,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openExternalUrl(rawUrl: String) {
         val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return
         val scheme = uri.scheme?.lowercase()
-        if (scheme != "https" && scheme != "http") {
-            _snackbarMessages.tryEmit("Blocked unsupported URL scheme.")
+        if (scheme != "https") {
+            _snackbarMessages.tryEmit("Only https links can be opened.")
             return
         }
         runCatching {

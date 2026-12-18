@@ -1,0 +1,108 @@
+package app.strato
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import app.strato.data.local.StratoDatabase
+import app.strato.data.local.SyncStatus
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Builds a genuine version-1 database (the schema Room generated for the original app name), then opens it
+ * with the v2 Room database so Room itself validates the migrated schema.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = TestStratoApp::class)
+class StratoMigrationTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val dbName = "migration-test.db"
+
+    private fun createV1() {
+        context.deleteDatabase(dbName)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `collections` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `color` TEXT, `icon` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `capture_items` (`localId` TEXT NOT NULL, `remoteId` TEXT, `userId` TEXT, `type` TEXT NOT NULL, `title` TEXT, `url` TEXT, `content` TEXT, `localImagePath` TEXT, `remoteImageUrl` TEXT, `storagePath` TEXT, `collectionId` TEXT, `tagsCsv` TEXT NOT NULL, `syncStatus` TEXT NOT NULL, `lastError` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`localId`))")
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_capture_items_remoteId` ON `capture_items` (`remoteId`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_capture_items_syncStatus` ON `capture_items` (`syncStatus`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_capture_items_collectionId` ON `capture_items` (`collectionId`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_capture_items_createdAt` ON `capture_items` (`createdAt`)")
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        val db = helper.writableDatabase
+        db.execSQL("INSERT INTO collections VALUES ('c1', 'Research', '#fff', NULL, 100)")
+        // Pending note, never synced.
+        db.execSQL("INSERT INTO capture_items VALUES ('n1', NULL, NULL, 'note', 'Idea', NULL, 'body text', NULL, NULL, NULL, NULL, 'a,b', 'PENDING', NULL, 10, 11)")
+        // Pending link: title was auto-derived, scrape may replace it.
+        db.execSQL("INSERT INTO capture_items VALUES ('l1', NULL, NULL, 'link', 'example.com', 'https://example.com', NULL, NULL, NULL, NULL, 'c1', '', 'PENDING', NULL, 12, 12)")
+        // Image already uploaded (public URL + storagePath) but the row insert failed.
+        db.execSQL("INSERT INTO capture_items VALUES ('i1', NULL, 'u1', 'image', 'Shot', NULL, NULL, '/files/pending_uploads/1_a.jpg', 'https://p.supabase.co/storage/v1/object/public/media/u1/1-a.jpg', 'u1/1-a.jpg', NULL, '', 'FAILED', 'HTTP 400', 13, 13)")
+        // Already synced item pulled from the server.
+        db.execSQL("INSERT INTO capture_items VALUES ('s1', 'r1', 'u1', 'link', 'T', 'https://x.dev', 'desc', NULL, 'https://x.dev/og.png', NULL, NULL, 'z', 'SYNCED', NULL, 14, 15)")
+        helper.close()
+    }
+
+    @Test
+    fun `v1 to v2 keeps unsynced captures and renames columns`() = runTest {
+        createV1()
+        val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
+            .addMigrations(StratoDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val items = db.captureItemDao()
+
+            val collection = db.collectionDao().getAll().single()
+            assertEquals("Research", collection.name)
+            assertNull(collection.parentId)
+            assertEquals(0L, collection.rev)
+
+            val note = items.getByLocalId("n1")!!
+            assertEquals("body text", note.description)
+            assertEquals("a,b", note.tagsCsv)
+            assertEquals(SyncStatus.PENDING, note.syncStatus)
+            assertEquals("android", note.source)
+            assertEquals(false, note.titleIsAuto)
+
+            val link = items.getByLocalId("l1")!!
+            assertEquals(true, link.titleIsAuto)
+            assertEquals("c1", link.collectionId)
+
+            val image = items.getByLocalId("i1")!!
+            assertEquals("u1/1-a.jpg", image.mediaPath)
+            assertNull("public URL must not survive for uploaded media", image.imageUrl)
+            assertEquals("/files/pending_uploads/1_a.jpg", image.localImagePath)
+            assertEquals("failed rows get another chance", SyncStatus.PENDING, image.syncStatus)
+            assertNull(image.lastError)
+
+            val synced = items.getByRemoteId("r1")!!
+            assertEquals("desc", synced.description)
+            assertEquals("https://x.dev/og.png", synced.imageUrl)
+            assertNull(synced.mediaPath)
+            assertEquals(SyncStatus.SYNCED, synced.syncStatus)
+
+            assertEquals(listOf("n1", "l1", "i1").toSet(), items.getPendingItems().map { it.localId }.toSet())
+            assertTrue(items.getPendingItems().size == 3)
+        } finally {
+            db.close()
+        }
+    }
+}

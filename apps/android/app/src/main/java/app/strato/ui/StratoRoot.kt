@@ -298,14 +298,7 @@ fun StratoRoot(viewModel: MainViewModel) {
             }
         }
 
-        LaunchedEffect(Unit) {
-            when (val clip = ClipboardInspector.inspect(context)) {
-                is ClipboardPayload.Image -> imageUri = clip.uri
-                is ClipboardPayload.Url -> textOrUrl = clip.fullText
-                is ClipboardPayload.Text -> textOrUrl = clip.text
-                ClipboardPayload.Empty -> Unit
-            }
-        }
+        // No automatic clipboard read: Android 12+ toasts on every read. The user taps "Paste".
 
         Dialog(
             onDismissRequest = { if (!isSaving) showQuickCaptureDialog = false },

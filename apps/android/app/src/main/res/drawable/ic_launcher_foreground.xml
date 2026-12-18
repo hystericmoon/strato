@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_app_icon_clipvault_1796044322643"
+        android:drawable="@drawable/img_app_icon"
         android:gravity="center" />
 </layer-list>

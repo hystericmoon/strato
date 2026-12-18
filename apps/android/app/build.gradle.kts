@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "app.strato"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.clipvault.xkwqzr"
+    applicationId = "app.strato"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

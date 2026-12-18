@@ -4,8 +4,8 @@
 -renamesourcefileattribute SourceFile
 
 # Moshi Codegen Adapters & DTOs
--keep @com.squareup.moshi.JsonClass class com.example.data.remote.** { *; }
--keep class com.example.data.remote.*JsonAdapter {
+-keep @com.squareup.moshi.JsonClass class app.strato.data.remote.** { *; }
+-keep class app.strato.data.remote.*JsonAdapter {
     public <init>(com.squareup.moshi.Moshi);
 }
 -keepclassmembers class * extends com.squareup.moshi.JsonAdapter {
@@ -14,13 +14,13 @@
 -dontwarn com.squareup.moshi.kotlin.reflect.**
 
 # WorkManager Worker & Lifecycle
--keep class com.example.sync.SyncWorker {
+-keep class app.strato.sync.SyncWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
 # Room Database & Generated Implementations
 -keep class * extends androidx.room.RoomDatabase
--keep @androidx.room.Entity class com.example.data.local.** { *; }
+-keep @androidx.room.Entity class app.strato.data.local.** { *; }
 -dontwarn androidx.room.paging.**
 
 # OkHttp / Conscrypt optional platform classes

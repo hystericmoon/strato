@@ -8,3 +8,4 @@ dist/
 *.jks
 *.keystore
 .DS_Store
+.claude/worktrees/

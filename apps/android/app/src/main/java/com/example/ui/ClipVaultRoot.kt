@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -27,9 +29,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -44,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,7 +60,10 @@ import com.example.data.util.ClipboardInspector
 import com.example.data.util.ClipboardPayload
 import com.example.ui.capture.CaptureHubScreen
 import com.example.ui.components.CaptureCardContent
+import com.example.ui.components.LiquidGlassBottomBar
+import com.example.ui.components.LiquidGlassNavItem
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.components.liquidGlassBackdrop
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.vault.VaultScreen
 
@@ -116,6 +119,7 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.VAULT
+    val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
 
     fun navigateTo(route: String) {
         navController.navigate(route) {
@@ -127,12 +131,16 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .liquidGlassBackdrop()
+    ) {
         val useNavigationRail = maxWidth >= 680.dp
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
                 if (currentRoute != Routes.SETTINGS) {
@@ -146,34 +154,41 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
             },
             bottomBar = {
                 if (!useNavigationRail) {
-                    NavigationBar {
-                        destinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navigateTo(dest.route) },
-                                icon = {
+                    LiquidGlassBottomBar(
+                        items = destinations.map { dest ->
+                            LiquidGlassNavItem(
+                                route = dest.route,
+                                label = dest.label,
+                                testTag = "nav_item_${dest.route}",
+                                icon = { selected ->
                                     DestinationIcon(
                                         dest = dest,
                                         selected = selected,
                                         badgeCount = if (dest.route == Routes.CAPTURE) pendingCount else 0
                                     )
-                                },
-                                label = { Text(dest.label) },
-                                modifier = Modifier.testTag("nav_item_${dest.route}")
+                                }
                             )
-                        }
-                    }
+                        },
+                        selectedIndex = selectedIndex,
+                        onSelect = { index -> navigateTo(destinations[index].route) }
+                    )
                 }
             }
         ) { innerPadding ->
+            val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+            val bottomDockClearance = innerPadding.calculateBottomPadding()
+
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(
+                        start = innerPadding.calculateLeftPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        end = innerPadding.calculateRightPadding(layoutDirection)
+                    )
             ) {
                 if (useNavigationRail) {
-                    NavigationRail {
+                    NavigationRail(containerColor = Color.Transparent) {
                         destinations.forEach { dest ->
                             val selected = currentRoute == dest.route
                             NavigationRailItem(
@@ -213,6 +228,7 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
                                 filterState = filterState,
                                 isRefreshing = isRefreshing,
                                 isBubbleRunning = isBubbleRunning,
+                                bottomContentPadding = bottomDockClearance + 80.dp,
                                 onRefresh = { viewModel.syncNow() },
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onSelectCollection = viewModel::selectCollectionFilter,
@@ -233,6 +249,7 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
                                 queueItems = queueItems,
                                 isBubbleRunning = isBubbleRunning,
                                 isRefreshing = isRefreshing,
+                                bottomContentPadding = bottomDockClearance + 80.dp,
                                 onToggleBubble = viewModel::setBubbleEnabled,
                                 onToggleScreenshotPrompt = viewModel::setScreenshotAutoPrompt,
                                 onSyncNow = { viewModel.syncNow() },
@@ -247,6 +264,7 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
                                 settings = settings,
                                 isAuthBusy = isAuthBusy,
                                 updateState = updateState,
+                                bottomContentPadding = bottomDockClearance + 20.dp,
                                 onSignIn = viewModel::signIn,
                                 onRefreshToken = viewModel::refreshSession,
                                 onSignOut = viewModel::signOut,
@@ -263,7 +281,6 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
         }
     }
 
-    // In-App Quick Capture Dialog (with clipboard auto-inspect & zero-permission Photo Picker)
     if (showQuickCaptureDialog) {
         var textOrUrl by remember { mutableStateOf("") }
         var imageUri by remember { mutableStateOf<Uri?>(null) }
@@ -292,12 +309,17 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
 
         Dialog(
             onDismissRequest = { if (!isSaving) showQuickCaptureDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
             Box(
                 modifier = Modifier
-                    .padding(16.dp)
+                    .imePadding()
+                    .padding(horizontal = 14.dp, vertical = 16.dp)
                     .widthIn(max = 520.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
                 CaptureCardContent(
@@ -357,7 +379,6 @@ fun ClipVaultRoot(viewModel: MainViewModel) {
         }
     }
 
-    // GitHub Releases Update AlertDialog
     updateState.updateInfo?.let { info ->
         UpdateAvailableDialog(
             updateInfo = info,

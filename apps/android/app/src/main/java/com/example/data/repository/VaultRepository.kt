@@ -256,13 +256,14 @@ class VaultRepository(
             pulledCollections = mappedCollections.size
 
             val remoteItems = supabaseClient.fetchRecentItems(limit = 100)
-            for (dto in remoteItems) {
-                val remoteId = dto.id ?: continue
+            val nowMillis = System.currentTimeMillis()
+            val mappedItems = remoteItems.mapNotNull { dto ->
+                val remoteId = dto.id ?: return@mapNotNull null
                 val existing = captureItemDao.getByRemoteId(remoteId)
                 val parsedTimestamp = parseIsoTimestamp(dto.createdAt)
                     ?: existing?.createdAt
-                    ?: System.currentTimeMillis()
-                val entity = CaptureItemEntity(
+                    ?: nowMillis
+                CaptureItemEntity(
                     localId = existing?.localId ?: remoteId,
                     remoteId = remoteId,
                     userId = dto.userId ?: settings.userId,
@@ -286,11 +287,14 @@ class VaultRepository(
                     syncStatus = SyncStatus.SYNCED,
                     lastError = null,
                     createdAt = parsedTimestamp,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = nowMillis
                 )
-                captureItemDao.insert(entity)
-                pulledItems++
             }
+            if (mappedItems.isNotEmpty()) {
+                captureItemDao.insertAll(mappedItems)
+            }
+            pulledItems = mappedItems.size
+            cleanupOrphanedUploads()
             settingsDataStore.setLastSyncEpochMillis(System.currentTimeMillis())
         } catch (e: Exception) {
             lastErrorMsg = e.message ?: "Unable to refresh data from Supabase."
@@ -320,21 +324,45 @@ class VaultRepository(
 
     private fun parseIsoTimestamp(iso: String?): Long? {
         if (iso.isNullOrBlank()) return null
-        val patterns = listOf(
-            "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
-            "yyyy-MM-dd'T'HH:mm:ssXXX",
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'"
-        )
-        for (pattern in patterns) {
-            val parsed = runCatching {
-                SimpleDateFormat(pattern, Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }.parse(iso)?.time
-            }.getOrNull()
+        val formatters = isoDateFormatters.get() ?: return null
+        for (formatter in formatters) {
+            val parsed = runCatching { formatter.parse(iso)?.time }.getOrNull()
             if (parsed != null) return parsed
         }
         return null
+    }
+
+    private suspend fun cleanupOrphanedUploads() {
+        runCatching {
+            val uploadsDir = File(context.filesDir, "pending_uploads")
+            if (!uploadsDir.isDirectory) return
+            val referencedPaths = captureItemDao.getAllLocalImagePaths().toHashSet()
+            val cutoffMillis = System.currentTimeMillis() - 60_000L
+            uploadsDir.listFiles()?.forEach { file ->
+                if (file.isFile &&
+                    file.lastModified() < cutoffMillis &&
+                    file.absolutePath !in referencedPaths
+                ) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val isoDateFormatters = object : ThreadLocal<List<SimpleDateFormat>>() {
+            override fun initialValue(): List<SimpleDateFormat> {
+                val utc = TimeZone.getTimeZone("UTC")
+                return listOf(
+                    "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+                    "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                    "yyyy-MM-dd'T'HH:mm:ssXXX",
+                    "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'"
+                ).map { pattern ->
+                    SimpleDateFormat(pattern, Locale.US).apply { timeZone = utc }
+                }
+            }
+        }
     }
 }

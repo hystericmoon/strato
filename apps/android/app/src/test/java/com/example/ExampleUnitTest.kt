@@ -8,7 +8,6 @@ import com.example.data.remote.SupabaseAuthResponse
 import com.example.data.remote.SupabaseCollectionDto
 import com.example.data.remote.SupabaseItemDto
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -16,9 +15,7 @@ import org.junit.Test
 
 class ExampleUnitTest {
 
-    private val moshi: Moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
+    private val moshi: Moshi = Moshi.Builder().build()
 
     @Test
     fun `tagList normalizes hashes commas spaces and duplicates`() {

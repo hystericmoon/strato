@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.remote.AppUpdateInfo
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateAvailableDialog(
     updateInfo: AppUpdateInfo,
@@ -104,6 +107,7 @@ fun UpdateAvailableDialog(
                 Button(
                     onClick = onDownloadAndInstall,
                     enabled = !isDownloading,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.testTag("update_install_button")
                 ) {
                     Text(if (isDownloading) "Downloading…" else "Download & Install")
@@ -111,6 +115,7 @@ fun UpdateAvailableDialog(
             } else {
                 Button(
                     onClick = onOpenInBrowser,
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.testTag("update_open_github_button")
                 ) {
                     Text("Open Release")
@@ -121,7 +126,8 @@ fun UpdateAvailableDialog(
             if (!updateInfo.apkDownloadUrl.isNullOrBlank()) {
                 TextButton(
                     onClick = onOpenInBrowser,
-                    enabled = !isDownloading
+                    enabled = !isDownloading,
+                    shapes = ButtonDefaults.shapes()
                 ) {
                     Text("GitHub")
                 }
@@ -129,6 +135,7 @@ fun UpdateAvailableDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isDownloading,
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.testTag("update_later_button")
             ) {
                 Text("Later")

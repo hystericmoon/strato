@@ -7,8 +7,4 @@
     <string name="notification_bubble_text">Tap the right-edge pill anytime to save links, notes, or images.</string>
     <string name="notification_action_open">Open Vault</string>
     <string name="notification_action_stop">Stop Bubble</string>
-    <string name="screenshot_ready_badge">Screenshot ready</string>
-    <string name="nav_vault">Vault</string>
-    <string name="nav_queue">Capture</string>
-    <string name="nav_settings">Settings</string>
 </resources>

@@ -80,6 +80,9 @@ class SettingsDataStore(private val context: Context) {
         val LAST_SYNC_EPOCH = longPreferencesKey("last_sync_epoch")
     }
 
+    @Volatile
+    private var latestSettings: AppSettings? = null
+
     val settingsFlow: Flow<AppSettings> = context.clipVaultDataStore.data.map { prefs ->
         AppSettings(
             supabaseUrl = AppSettings.bakedSupabaseUrl(),
@@ -97,8 +100,10 @@ class SettingsDataStore(private val context: Context) {
             githubReleaseEndpoint = prefs[Keys.GITHUB_RELEASE_ENDPOINT].orEmpty(),
             checkUpdatesOnLaunch = prefs[Keys.CHECK_UPDATES_ON_LAUNCH] ?: false,
             lastSyncEpochMillis = prefs[Keys.LAST_SYNC_EPOCH] ?: 0L
-        )
+        ).also { latestSettings = it }
     }
+
+    fun cachedSettings(): AppSettings? = latestSettings
 
     suspend fun currentSettings(): AppSettings = settingsFlow.first()
 
@@ -126,6 +131,13 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(Keys.USER_EMAIL)
             prefs.remove(Keys.TOKEN_EXPIRES_AT)
         }
+        latestSettings = latestSettings?.copy(
+            accessToken = "",
+            refreshToken = "",
+            userId = "",
+            userEmail = "",
+            tokenExpiresAtMillis = 0L
+        )
     }
 
     suspend fun setScreenshotAutoPrompt(enabled: Boolean) {

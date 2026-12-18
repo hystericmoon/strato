@@ -22,7 +22,6 @@ import com.example.data.util.ClipboardPayload
 import com.example.data.util.ImageProcessor
 import com.example.share.ShareCaptureActivity
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -52,9 +51,7 @@ class ExampleRobolectricTest {
         db = Room.inMemoryDatabaseBuilder(context, ClipVaultDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        moshi = Moshi.Builder()
-            .addLast(KotlinJsonAdapterFactory())
-            .build()
+        moshi = Moshi.Builder().build()
     }
 
     @After

@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -35,9 +35,10 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -65,15 +68,16 @@ import com.example.data.local.CaptureItemEntity
 import com.example.data.local.SyncStatus
 import com.example.data.prefs.AppSettings
 import com.example.service.ScreenshotObserver
-import com.example.ui.theme.pendingStatusColor
-import com.example.ui.theme.syncedStatusColor
+import com.example.ui.components.LiquidGlassSurface
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CaptureHubScreen(
     settings: AppSettings,
     queueItems: List<CaptureItemEntity>,
     isBubbleRunning: Boolean,
     isRefreshing: Boolean,
+    bottomContentPadding: Dp = 112.dp,
     onToggleBubble: (Boolean) -> Unit,
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
@@ -97,7 +101,6 @@ fun CaptureHubScreen(
         )
     }
 
-    // Re-check permissions when returning from Android Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -134,8 +137,13 @@ fun CaptureHubScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomContentPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "hub_title") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -145,208 +153,230 @@ fun CaptureHubScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Floating bubble, screenshot prompts, and offline queue.",
+                    text = "Edge bubble, screenshot triggers, and your offline sync queue.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        item(key = "bubble_control_card") {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        item(key = "capture_triggers_group") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Capture Triggers",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(44.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.BubbleChart,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.BubbleChart,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Floating Right-Edge Bubble",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Text(
+                                            text = if (isBubbleRunning) {
+                                                "Active • Docked on right edge"
+                                            } else {
+                                                "Draggable pill with clipboard auto-fill"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                            }
-                            Column {
-                                Text(
-                                    text = "Floating Right-Edge Bubble",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = if (isBubbleRunning) {
-                                        "Active • Docked on right screen edge"
-                                    } else {
-                                        "Draggable overlay pill with clipboard auto-fill"
+                                Switch(
+                                    checked = isBubbleRunning,
+                                    onCheckedChange = { wantEnable ->
+                                        if (wantEnable) {
+                                            if (!hasOverlayPermission) {
+                                                val intent = Intent(
+                                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                                context.startActivity(intent)
+                                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
+                                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            } else {
+                                                onToggleBubble(true)
+                                            }
+                                        } else {
+                                            onToggleBubble(false)
+                                        }
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    modifier = Modifier.testTag("capture_bubble_switch")
                                 )
                             }
-                        }
-                        Switch(
-                            checked = isBubbleRunning,
-                            onCheckedChange = { wantEnable ->
-                                if (wantEnable) {
-                                    if (!hasOverlayPermission) {
+
+                            if (!hasOverlayPermission) {
+                                FilledTonalButton(
+                                    onClick = {
                                         val intent = Intent(
                                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                                             Uri.parse("package:${context.packageName}")
                                         )
                                         context.startActivity(intent)
-                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission) {
-                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        onToggleBubble(true)
-                                    }
-                                } else {
-                                    onToggleBubble(false)
-                                }
-                            },
-                            modifier = Modifier.testTag("capture_bubble_switch")
-                        )
-                    }
-
-                    if (!hasOverlayPermission) {
-                        FilledTonalButton(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                                context.startActivity(intent)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("grant_overlay_permission_button")
-                        ) {
-                            Text("Grant Display Over Other Apps Permission")
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. Screenshot Auto-Prompt Card
-        item(key = "screenshot_prompt_card") {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PhotoCamera,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                    },
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("grant_overlay_permission_button")
+                                ) {
+                                    Text(
+                                        text = "Grant Display Over Other Apps Permission",
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
-                            Column {
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoCamera,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Column {
+                                    Text(
+                                        text = "Screenshot Auto-Prompt",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = "Shows \"Screenshot ready\" on the bubble after screenshots.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = settings.screenshotAutoPromptEnabled && hasMediaPermission,
+                                onCheckedChange = { enable ->
+                                    if (enable) {
+                                        if (hasMediaPermission) {
+                                            onToggleScreenshotPrompt(true)
+                                        } else {
+                                            mediaPermissionLauncher.launch(ScreenshotObserver.requiredPermission())
+                                        }
+                                    } else {
+                                        onToggleScreenshotPrompt(false)
+                                    }
+                                },
+                                modifier = Modifier.testTag("capture_screenshot_switch")
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Share,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Screenshot Auto-Prompt",
-                                    style = MaterialTheme.typography.titleMedium
+                                    text = "Android Share Sheet Ready",
+                                    style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = "Shows \"Screenshot ready\" chip on the edge bubble when a new screenshot is captured.",
+                                    text = "Share links, text, or images from any app to Strato.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = "Active",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                        Switch(
-                            checked = settings.screenshotAutoPromptEnabled && hasMediaPermission,
-                            onCheckedChange = { enable ->
-                                if (enable) {
-                                    if (hasMediaPermission) {
-                                        onToggleScreenshotPrompt(true)
-                                    } else {
-                                        mediaPermissionLauncher.launch(ScreenshotObserver.requiredPermission())
-                                    }
-                                } else {
-                                    onToggleScreenshotPrompt(false)
-                                }
-                            },
-                            modifier = Modifier.testTag("capture_screenshot_switch")
-                        )
                     }
-                }
-            }
-        }
-
-        // 3. Share Sheet Receiver Status Card
-        item(key = "share_receiver_card") {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Share,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Android Share Sheet Ready",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = "Share links, text, or images from any app to \"Save to Strato\".",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Active",
-                        tint = syncedStatusColor(),
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }
@@ -355,7 +385,7 @@ fun CaptureHubScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -376,6 +406,7 @@ fun CaptureHubScreen(
                     if (queueItems.any { it.syncStatus == SyncStatus.FAILED }) {
                         OutlinedButton(
                             onClick = onRetryFailed,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.testTag("queue_retry_failed_button")
                         ) {
                             Text("Retry", maxLines = 1)
@@ -384,6 +415,7 @@ fun CaptureHubScreen(
                     Button(
                         onClick = onSyncNow,
                         enabled = !isRefreshing,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.testTag("queue_sync_now_button")
                     ) {
                         Icon(
@@ -400,22 +432,32 @@ fun CaptureHubScreen(
 
         if (queueItems.isEmpty()) {
             item(key = "queue_empty") {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDone,
-                            contentDescription = null,
-                            tint = syncedStatusColor(),
-                            modifier = Modifier.size(28.dp)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                         Column {
                             Text(
                                 text = "All captures synced",
@@ -448,31 +490,50 @@ private fun QueueItemCard(
     onRetry: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val pendingColor = pendingStatusColor()
-    val (statusIcon, statusTint) = when (item.syncStatus) {
-        SyncStatus.SYNCING -> Icons.Rounded.CloudSync to MaterialTheme.colorScheme.primary
-        SyncStatus.FAILED -> Icons.Rounded.ErrorOutline to MaterialTheme.colorScheme.error
-        else -> Icons.Rounded.Schedule to pendingColor
+    val statusIcon = when (item.syncStatus) {
+        SyncStatus.SYNCING -> Icons.Rounded.CloudSync
+        SyncStatus.FAILED -> Icons.Rounded.ErrorOutline
+        else -> Icons.Rounded.Schedule
+    }
+    val statusContainer = when (item.syncStatus) {
+        SyncStatus.SYNCING -> MaterialTheme.colorScheme.primaryContainer
+        SyncStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val statusTint = when (item.syncStatus) {
+        SyncStatus.SYNCING -> MaterialTheme.colorScheme.onPrimaryContainer
+        SyncStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onTertiaryContainer
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+    LiquidGlassSurface(
+        shape = MaterialTheme.shapes.large,
+        tint = MaterialTheme.colorScheme.surfaceContainerLow,
+        glassAlpha = 0.84f,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = statusIcon,
-                contentDescription = item.syncStatus,
-                tint = statusTint
-            )
+            Surface(
+                shape = CircleShape,
+                color = statusContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = item.syncStatus,
+                        tint = statusTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title ?: item.url ?: item.content ?: "Capture (${item.type})",

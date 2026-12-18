@@ -3,11 +3,9 @@ package com.example.ui.vault
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
@@ -55,11 +54,12 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +69,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,29 +82,33 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.local.CaptureItemEntity
 import com.example.data.local.CaptureType
 import com.example.data.local.CollectionEntity
 import com.example.data.local.SyncStatus
 import com.example.data.prefs.AppSettings
 import com.example.ui.VaultFilterState
-import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.pendingStatusColor
-import com.example.ui.theme.syncedStatusColor
+import com.example.ui.components.LiquidGlassBadge
+import com.example.ui.components.LiquidGlassSurface
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val vaultItemDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat =
+        SimpleDateFormat("MMM d · HH:mm", Locale.getDefault())
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VaultScreen(
     settings: AppSettings,
@@ -115,6 +118,7 @@ fun VaultScreen(
     filterState: VaultFilterState,
     isRefreshing: Boolean,
     isBubbleRunning: Boolean,
+    bottomContentPadding: Dp = 112.dp,
     onRefresh: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSelectCollection: (String?) -> Unit,
@@ -141,8 +145,13 @@ fun VaultScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = bottomContentPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "vault_header") {
                 Row(
@@ -150,7 +159,10 @@ fun VaultScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
                             text = "Strato",
                             style = MaterialTheme.typography.headlineMedium,
@@ -158,9 +170,9 @@ fun VaultScreen(
                         )
                         Text(
                             text = when {
-                                !settings.isSignedIn -> "Offline — sign in via Settings to sync"
+                                !settings.isSignedIn -> "Local vault • Sign in to sync"
                                 pendingCount > 0 -> "$pendingCount queued for sync"
-                                else -> "Synced as ${settings.userEmail.ifBlank { "Supabase user" }}"
+                                else -> settings.userEmail.ifBlank { "Synced with Supabase" }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -169,7 +181,7 @@ fun VaultScreen(
                         )
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         StatusChipPill(
@@ -191,17 +203,33 @@ fun VaultScreen(
                 }
             }
 
-            // Quick Floating Bubble Status Strip
             item(key = "bubble_banner") {
-                Surface(
+                val bannerTitleColor = if (isBubbleRunning) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+                val bannerSubtitleColor = if (isBubbleRunning) {
+                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val bannerActionColor = if (isBubbleRunning) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+
+                LiquidGlassSurface(
                     onClick = onOpenCaptureHub,
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isBubbleRunning) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                    shape = MaterialTheme.shapes.large,
+                    tint = if (isBubbleRunning) {
+                        MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                    tonalElevation = 1.dp,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("vault_bubble_status_card")
@@ -223,7 +251,7 @@ fun VaultScreen(
                                 color = if (isBubbleRunning) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                    MaterialTheme.colorScheme.secondaryContainer
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
@@ -234,37 +262,40 @@ fun VaultScreen(
                                         tint = if (isBubbleRunning) {
                                             MaterialTheme.colorScheme.onPrimary
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.onSecondaryContainer
                                         },
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                             Column {
                                 Text(
                                     text = if (isBubbleRunning) {
-                                        "Right-Edge Bubble Active"
+                                        "Edge Bubble Active"
                                     } else {
-                                        "Enable Floating Capture Bubble"
+                                        "Floating Capture Bubble"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = bannerTitleColor
                                 )
                                 Text(
                                     text = if (isBubbleRunning) {
-                                        "Clipboard auto-fill & screenshot prompt ready"
+                                        "Clipboard & screenshot capture ready"
                                     } else {
-                                        "Tap to launch overlay pill & screenshot prompt"
+                                        "Capture links or screenshots from any app"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = bannerSubtitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isBubbleRunning) "Manage" else "Set up",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = bannerActionColor
                         )
                     }
                 }
@@ -277,6 +308,12 @@ fun VaultScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("vault_search_input"),
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.74f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    ),
                     placeholder = { Text("Search links, notes, or #tags…") },
                     leadingIcon = {
                         Icon(
@@ -296,96 +333,85 @@ fun VaultScreen(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() })
                 )
             }
 
-            // Collection FilterChips
-            item(key = "collection_filters") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.testTag("vault_collections_filter_row")
-                ) {
-                    item(key = "col_all") {
-                        FilterChip(
-                            selected = filterState.selectedCollectionId == null,
-                            onClick = { onSelectCollection(null) },
-                            label = { Text("All Collections") },
-                            leadingIcon = if (filterState.selectedCollectionId == null) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null
-                        )
+            item(key = "filters_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("vault_collections_filter_row")
+                    ) {
+                        item(key = "col_all") {
+                            FilterChip(
+                                selected = filterState.selectedCollectionId == null,
+                                onClick = { onSelectCollection(null) },
+                                label = { Text("All Collections") },
+                                leadingIcon = if (filterState.selectedCollectionId == null) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null
+                            )
+                        }
+                        items(collections, key = { it.id }) { collection ->
+                            val selected = filterState.selectedCollectionId == collection.id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectCollection(if (selected) null else collection.id) },
+                                label = { Text(collection.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null
+                            )
+                        }
+                        if (settings.isSignedIn) {
+                            item(key = "col_add") {
+                                AssistChip(
+                                    onClick = { showCreateCollectionDialog = true },
+                                    label = { Text("New") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "Create collection",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     }
-                    items(collections, key = { it.id }) { collection ->
-                        val selected = filterState.selectedCollectionId == collection.id
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectCollection(if (selected) null else collection.id) },
-                            label = { Text(collection.name) },
-                            leadingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val types = listOf(
+                            null to "All",
+                            CaptureType.LINK to "Links",
+                            CaptureType.IMAGE to "Images",
+                            CaptureType.NOTE to "Notes"
                         )
-                    }
-                    if (settings.isSignedIn) {
-                        item(key = "col_add") {
-                            AssistChip(
-                                onClick = { showCreateCollectionDialog = true },
-                                label = { Text("New") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Create collection",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                        items(types, key = { it.first ?: "all" }) { (typeKey, label) ->
+                            val selected = filterState.selectedType == typeKey
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectType(if (selected && typeKey != null) null else typeKey) },
+                                label = { Text(label) }
                             )
                         }
                     }
                 }
             }
 
-            // Type Filter Chips
-            item(key = "type_filters") {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val types = listOf(
-                        null to "All Types",
-                        CaptureType.LINK to "Links",
-                        CaptureType.IMAGE to "Images",
-                        CaptureType.NOTE to "Notes"
-                    )
-                    items(types, key = { it.first ?: "all" }) { (typeKey, label) ->
-                        val selected = filterState.selectedType == typeKey
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSelectType(if (selected && typeKey != null) null else typeKey) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
-
-            // Empty State or Item Feed
             if (items.isEmpty()) {
                 item(key = "vault_empty") {
                     VaultEmptyStateCard(
@@ -437,11 +463,12 @@ fun VaultScreen(
 
     previewImageModel?.let { model ->
         Dialog(onDismissRequest = { previewImageModel = null }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            LiquidGlassSurface(
+                shape = MaterialTheme.shapes.extraLarge,
+                glassAlpha = 0.94f,
+                shadowElevation = 0.dp
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     AsyncImage(
                         model = model,
                         contentDescription = "Full image preview",
@@ -449,13 +476,16 @@ fun VaultScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(420.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(MaterialTheme.shapes.large)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { previewImageModel = null }) {
+                        TextButton(
+                            onClick = { previewImageModel = null },
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Text("Close")
                         }
                     }
@@ -465,7 +495,7 @@ fun VaultScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VaultCaptureCard(
     item: CaptureItemEntity,
@@ -481,27 +511,25 @@ private fun VaultCaptureCard(
         localFile ?: item.remoteImageUrl?.takeIf { it.isNotBlank() }
     }
     val formattedDate = remember(item.createdAt) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(item.createdAt))
+        vaultItemDateFormat.get()?.format(Date(item.createdAt)).orEmpty()
     }
 
-    ElevatedCard(
+    LiquidGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("vault_item_card_${item.localId}"),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+        shape = MaterialTheme.shapes.extraLarge,
+        tint = MaterialTheme.colorScheme.surfaceContainerLow,
+        glassAlpha = 0.84f,
+        shadowElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Top Meta Row: Type + Collection + Sync Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -509,26 +537,35 @@ private fun VaultCaptureCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = when (item.type) {
-                            CaptureType.LINK -> Icons.Rounded.Link
-                            CaptureType.IMAGE -> Icons.Rounded.Image
-                            else -> Icons.Rounded.NoteAlt
-                        },
-                        contentDescription = item.type,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = when (item.type) {
+                                    CaptureType.LINK -> Icons.Rounded.Link
+                                    CaptureType.IMAGE -> Icons.Rounded.Image
+                                    else -> Icons.Rounded.NoteAlt
+                                },
+                                contentDescription = item.type,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
                     if (!collectionName.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Text(
                                 text = collectionName,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -537,14 +574,14 @@ private fun VaultCaptureCard(
                     Text(
                         text = formattedDate,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
 
                 ItemSyncBadge(status = item.syncStatus)
             }
 
-            // Image preview for image captures
             if (imageModel != null) {
                 AsyncImage(
                     model = imageModel,
@@ -553,13 +590,12 @@ private fun VaultCaptureCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 10f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(MaterialTheme.shapes.large)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable { onPreviewImage(imageModel) }
                 )
             }
 
-            // Title & Content
             if (!item.title.isNullOrBlank()) {
                 Text(
                     text = item.title,
@@ -573,19 +609,19 @@ private fun VaultCaptureCard(
             if (!item.url.isNullOrBlank()) {
                 Surface(
                     onClick = { onOpenUrl(item.url) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = item.url,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -611,7 +647,6 @@ private fun VaultCaptureCard(
                 )
             }
 
-            // Tags
             val tags = remember(item.tagsCsv) { item.tagList() }
             if (tags.isNotEmpty()) {
                 FlowRow(
@@ -620,24 +655,23 @@ private fun VaultCaptureCard(
                 ) {
                     tags.forEach { tag ->
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
                         ) {
                             Text(
                                 text = "#$tag",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Error banner if failed
             AnimatedVisibility(visible = item.syncStatus == SyncStatus.FAILED && !item.lastError.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Row(
@@ -655,14 +689,18 @@ private fun VaultCaptureCard(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        TextButton(onClick = onRetry) {
+                        TextButton(
+                            onClick = onRetry,
+                            shapes = ButtonDefaults.shapes()
+                        ) {
                             Text("Retry")
                         }
                     }
                 }
             }
 
-            // Actions Footer
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -704,36 +742,46 @@ private fun VaultCaptureCard(
 
 @Composable
 private fun ItemSyncBadge(status: String) {
-    val syncedColor = syncedStatusColor()
-    val pendingColor = pendingStatusColor()
-    val (icon, label, tint) = when (status) {
-        SyncStatus.SYNCED -> Triple(Icons.Rounded.CloudDone, "Synced", syncedColor)
-        SyncStatus.SYNCING -> Triple(Icons.Rounded.CloudSync, "Syncing", MaterialTheme.colorScheme.primary)
-        SyncStatus.FAILED -> Triple(Icons.Rounded.ErrorOutline, "Failed", MaterialTheme.colorScheme.error)
-        else -> Triple(Icons.Rounded.Schedule, "Pending", pendingColor)
+    val icon = when (status) {
+        SyncStatus.SYNCED -> Icons.Rounded.CloudDone
+        SyncStatus.SYNCING -> Icons.Rounded.CloudSync
+        SyncStatus.FAILED -> Icons.Rounded.ErrorOutline
+        else -> Icons.Rounded.Schedule
+    }
+    val label = when (status) {
+        SyncStatus.SYNCED -> "Synced"
+        SyncStatus.SYNCING -> "Syncing"
+        SyncStatus.FAILED -> "Failed"
+        else -> "Pending"
+    }
+    val containerColor = when (status) {
+        SyncStatus.SYNCED -> MaterialTheme.colorScheme.primaryContainer
+        SyncStatus.SYNCING -> MaterialTheme.colorScheme.secondaryContainer
+        SyncStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val contentColor = when (status) {
+        SyncStatus.SYNCED -> MaterialTheme.colorScheme.onPrimaryContainer
+        SyncStatus.SYNCING -> MaterialTheme.colorScheme.onSecondaryContainer
+        SyncStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.onTertiaryContainer
     }
 
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = tint.copy(alpha = 0.14f)
+    LiquidGlassBadge(
+        tint = containerColor,
+        contentColor = contentColor
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = tint
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor
+        )
     }
 }
 
@@ -754,41 +802,33 @@ private fun StatusChipPill(
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = container,
-        modifier = Modifier.minimumInteractiveComponentSize()
+    LiquidGlassBadge(
+        tint = container,
+        onClick = onClick
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = when {
-                    !isSignedIn -> Icons.Rounded.CloudOff
-                    pendingCount > 0 -> Icons.Rounded.CloudSync
-                    else -> Icons.Rounded.CloudDone
-                },
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = when {
-                    !isSignedIn -> "Setup"
-                    pendingCount > 0 -> "$pendingCount pending"
-                    else -> "Live"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = content
-            )
-        }
+        Icon(
+            imageVector = when {
+                !isSignedIn -> Icons.Rounded.CloudOff
+                pendingCount > 0 -> Icons.Rounded.CloudSync
+                else -> Icons.Rounded.CloudDone
+            },
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = when {
+                !isSignedIn -> "Setup"
+                pendingCount > 0 -> "$pendingCount pending"
+                else -> "Live"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = content
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VaultEmptyStateCard(
     isSignedIn: Boolean,
@@ -797,38 +837,46 @@ private fun VaultEmptyStateCard(
     onOpenSettings: () -> Unit,
     onClearFilters: () -> Unit
 ) {
-    Surface(
+    LiquidGlassSurface(
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tint = MaterialTheme.colorScheme.surfaceContainerLow,
+        glassAlpha = 0.84f,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 24.dp, vertical = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_vault_empty_1796044324092),
-                contentDescription = "Empty vault illustration",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(20.dp))
-            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.BookmarkBorder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            }
+
             Text(
                 text = if (hasFilters) "No matching captures" else "Your Strato vault is ready",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = when {
-                    hasFilters -> "Clear your search or switch collections to view saved items."
+                    hasFilters -> "Clear your search or switch filters to view saved items."
                     !isSignedIn -> "Save links, notes, and screenshots locally now, or sign in via Settings to sync."
-                    else -> "Capture from below, share from any app, or open the edge bubble."
+                    else -> "Tap Capture below, share from any app, or turn on the edge bubble."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -837,15 +885,19 @@ private fun VaultEmptyStateCard(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 6.dp)
             ) {
                 if (hasFilters) {
-                    FilledTonalButton(onClick = onClearFilters) {
+                    FilledTonalButton(
+                        onClick = onClearFilters,
+                        shapes = ButtonDefaults.shapes()
+                    ) {
                         Text("Clear Filters")
                     }
                 } else {
                     Button(
                         onClick = onOpenQuickCapture,
+                        shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.testTag("empty_quick_capture_button")
                     ) {
                         Icon(
@@ -859,6 +911,7 @@ private fun VaultEmptyStateCard(
                     if (!isSignedIn) {
                         OutlinedButton(
                             onClick = onOpenSettings,
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.testTag("empty_connect_supabase_button")
                         ) {
                             Icon(
@@ -876,6 +929,7 @@ private fun VaultEmptyStateCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CreateCollectionDialog(
     onDismiss: () -> Unit,
@@ -898,13 +952,17 @@ private fun CreateCollectionDialog(
         confirmButton = {
             Button(
                 onClick = { onCreate(name.trim()) },
-                enabled = name.trim().isNotEmpty()
+                enabled = name.trim().isNotEmpty(),
+                shapes = ButtonDefaults.shapes()
             ) {
                 Text("Create")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes()
+            ) {
                 Text("Cancel")
             }
         }

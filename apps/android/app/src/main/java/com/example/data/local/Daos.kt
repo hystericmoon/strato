@@ -57,6 +57,12 @@ interface CaptureItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: CaptureItemEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<CaptureItemEntity>)
+
+    @Query("SELECT localImagePath FROM capture_items WHERE localImagePath IS NOT NULL")
+    suspend fun getAllLocalImagePaths(): List<String>
+
     @Update
     suspend fun update(item: CaptureItemEntity)
 

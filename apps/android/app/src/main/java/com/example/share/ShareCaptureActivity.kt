@@ -7,14 +7,20 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,14 +77,17 @@ class ShareCaptureActivity : ComponentActivity() {
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() }
                         ) { finish() }
+                        .statusBarsPadding()
                         .imePadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Box(
                         modifier = Modifier
-                            .widthIn(max = 540.dp)
+                            .widthIn(max = 520.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() }
@@ -87,9 +96,9 @@ class ShareCaptureActivity : ComponentActivity() {
                         CaptureCardContent(
                             headerTitle = "Save to Strato",
                             headerSubtitle = if (sharedImageState != null) {
-                                "Shared image • Compresses & uploads to media"
+                                "Shared image"
                             } else {
-                                "Shared item • Queued for Supabase sync"
+                                "Shared item"
                             },
                             textOrUrl = sharedTextState,
                             onTextOrUrlChange = {

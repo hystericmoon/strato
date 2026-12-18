@@ -14,23 +14,36 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
@@ -44,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +76,7 @@ import com.example.R
 import com.example.data.util.ClipboardInspector
 import com.example.data.util.ClipboardPayload
 import com.example.ui.components.CaptureCardContent
+import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.theme.ClipVaultTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,8 +99,10 @@ class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayLifecycleOwner: OverlayLifecycleOwner
     private lateinit var layoutParams: WindowManager.LayoutParams
-    private var overlayView: ComposeView? = null
+    private var overlayView: View? = null
+    private var overlayComposeView: ComposeView? = null
     private var screenshotObserver: ScreenshotObserver? = null
+    private var collapsedBubbleY: Int = 320
 
     private var isExpanded by mutableStateOf(false)
     private var draftTextOrUrl by mutableStateOf("")
@@ -136,6 +153,7 @@ class FloatingBubbleService : Service() {
             runCatching { windowManager.removeView(view) }
         }
         overlayView = null
+        overlayComposeView = null
         if (::overlayLifecycleOwner.isInitialized) {
             overlayLifecycleOwner.performDestroy()
         }
@@ -191,13 +209,33 @@ class FloatingBubbleService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = 0
-            y = 320
+            y = collapsedBubbleY
         }
 
         serviceScope.launch {
             val savedY = appContainer.settingsDataStore.currentSettings().bubbleYOffset
-            layoutParams.y = savedY.coerceIn(80, 1400)
-            overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+            collapsedBubbleY = savedY.coerceIn(80, 1400)
+            if (!isExpanded) {
+                layoutParams.y = collapsedBubbleY
+                overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+            }
+        }
+
+        val containerView = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (isExpanded &&
+                    event.keyCode == KeyEvent.KEYCODE_BACK &&
+                    event.action == KeyEvent.ACTION_UP
+                ) {
+                    collapseCaptureCard()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
+            setViewTreeLifecycleOwner(overlayLifecycleOwner)
+            setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
         }
 
         val composeView = ComposeView(this).apply {
@@ -237,13 +275,15 @@ class FloatingBubbleService : Service() {
                             onDragVertically = { deltaY ->
                                 val maxY = (resources.displayMetrics.heightPixels - 220).coerceAtLeast(200)
                                 val params = this@FloatingBubbleService.layoutParams
-                                params.y = (params.y + deltaY.roundToInt()).coerceIn(80, maxY)
+                                val nextY = (params.y + deltaY.roundToInt()).coerceIn(80, maxY)
+                                collapsedBubbleY = nextY
+                                params.y = nextY
                                 overlayView?.let { v ->
                                     runCatching { windowManager.updateViewLayout(v, params) }
                                 }
                             },
                             onDragEnd = {
-                                val finalY = this@FloatingBubbleService.layoutParams.y
+                                val finalY = collapsedBubbleY
                                 serviceScope.launch {
                                     appContainer.settingsDataStore.setBubbleYOffset(finalY)
                                 }
@@ -252,44 +292,72 @@ class FloatingBubbleService : Service() {
                     } else {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                                .widthIn(min = 310.dp, max = 380.dp)
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.44f))
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() }
+                                ) { collapseCaptureCard() }
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.BottomCenter
                         ) {
-                            CaptureCardContent(
-                                headerTitle = if (draftImageUri != null && pendingScreenshotUri != null) {
-                                    "Save Screenshot"
-                                } else {
-                                    "Quick Capture"
-                                },
-                                textOrUrl = draftTextOrUrl,
-                                onTextOrUrlChange = {
-                                    draftTextOrUrl = it
-                                    saveError = null
-                                },
-                                imageUri = draftImageUri,
-                                onClearImage = {
-                                    draftImageUri = null
-                                    pendingScreenshotUri = null
-                                },
-                                collections = collections,
-                                selectedCollectionId = draftCollectionId,
-                                onSelectCollection = { draftCollectionId = it },
-                                tagsText = draftTags,
-                                onTagsTextChange = { draftTags = it },
-                                isSaving = isSaving,
-                                errorMessage = saveError,
-                                onPasteClick = { applyClipboardToDraft(explicitPaste = true) },
-                                onSaveClick = { submitCapture() },
-                                onDismiss = { collapseCaptureCard() }
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 500.dp)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .clickable(
+                                        indication = null,
+                                        interactionSource = remember { MutableInteractionSource() }
+                                    ) { /* consume taps inside card */ }
+                            ) {
+                                CaptureCardContent(
+                                    headerTitle = if (draftImageUri != null && pendingScreenshotUri != null) {
+                                        "Save Screenshot"
+                                    } else {
+                                        "Quick Capture"
+                                    },
+                                    textOrUrl = draftTextOrUrl,
+                                    onTextOrUrlChange = {
+                                        draftTextOrUrl = it
+                                        saveError = null
+                                    },
+                                    imageUri = draftImageUri,
+                                    onClearImage = {
+                                        draftImageUri = null
+                                        pendingScreenshotUri = null
+                                    },
+                                    collections = collections,
+                                    selectedCollectionId = draftCollectionId,
+                                    onSelectCollection = { draftCollectionId = it },
+                                    tagsText = draftTags,
+                                    onTagsTextChange = { draftTags = it },
+                                    isSaving = isSaving,
+                                    errorMessage = saveError,
+                                    onPasteClick = { applyClipboardToDraft(explicitPaste = true) },
+                                    onSaveClick = { submitCapture() },
+                                    onDismiss = { collapseCaptureCard() }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        overlayView = composeView
-        windowManager.addView(composeView, layoutParams)
+        containerView.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        overlayComposeView = composeView
+        overlayView = containerView
+        windowManager.addView(containerView, layoutParams)
     }
 
     private fun openCaptureCard(usePendingScreenshot: Boolean) {
@@ -307,17 +375,34 @@ class FloatingBubbleService : Service() {
         }
 
         isExpanded = true
+        overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
         layoutParams.flags = expandedFlags()
+        @Suppress("DEPRECATION")
         layoutParams.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        layoutParams.width = WindowManager.LayoutParams.MATCH_PARENT
+        layoutParams.height = WindowManager.LayoutParams.MATCH_PARENT
+        layoutParams.gravity = Gravity.FILL
+        layoutParams.x = 0
+        layoutParams.y = 0
         overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
     }
 
     private fun collapseCaptureCard() {
         isExpanded = false
         saveError = null
+        overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        )
         layoutParams.flags = collapsedFlags()
+        layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        layoutParams.gravity = Gravity.TOP or Gravity.END
         layoutParams.x = 0
+        layoutParams.y = collapsedBubbleY
         overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
     }
 
@@ -376,8 +461,7 @@ class FloatingBubbleService : Service() {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
     private fun expandedFlags(): Int =
-        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -459,23 +543,22 @@ private fun CollapsedEdgeBubble(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(vertical = 4.dp)
     ) {
-        // Subtle right-edge "Screenshot ready" chip when ScreenshotObserver fires
         AnimatedVisibility(
             visible = hasReadyScreenshot,
             enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 2 }),
             exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 2 })
         ) {
-            Surface(
+            LiquidGlassSurface(
                 onClick = onTapBubble,
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                tonalElevation = 6.dp,
-                shadowElevation = 6.dp
+                shape = CircleShape,
+                tint = MaterialTheme.colorScheme.tertiaryContainer,
+                glassAlpha = 0.92f,
+                shadowElevation = 0.dp
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PhotoCamera,
@@ -503,13 +586,12 @@ private fun CollapsedEdgeBubble(
             }
         }
 
-        // Right-edge docked draggable pill
-        Surface(
+        LiquidGlassSurface(
             onClick = onTapBubble,
             shape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 4.dp, bottomEnd = 4.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            tonalElevation = 8.dp,
-            shadowElevation = 8.dp,
+            tint = MaterialTheme.colorScheme.primaryContainer,
+            glassAlpha = 0.92f,
+            shadowElevation = 0.dp,
             modifier = Modifier.pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = { onDragEnd() },

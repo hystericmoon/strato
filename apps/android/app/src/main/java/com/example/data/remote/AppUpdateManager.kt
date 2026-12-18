@@ -36,9 +36,10 @@ sealed class UpdateCheckResult {
 
 class AppUpdateManager(
     private val context: Context,
-    moshi: Moshi
+    moshi: Moshi,
+    baseClient: OkHttpClient? = null
 ) {
-    private val client = OkHttpClient.Builder()
+    private val client = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .followRedirects(true)
@@ -131,6 +132,7 @@ class AppUpdateManager(
                         )
                     )
                 } else {
+                    clearDownloadedUpdates()
                     UpdateCheckResult.UpToDate(
                         currentVersion = "${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
                         latestTag = dto.tagName
@@ -152,6 +154,7 @@ class AppUpdateManager(
         }
 
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        clearDownloadedUpdates()
         val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
         val targetFile = File(updatesDir, safeName)
@@ -276,5 +279,14 @@ class AppUpdateManager(
             if (r != l) return r > l
         }
         return false
+    }
+
+    private fun clearDownloadedUpdates() {
+        runCatching {
+            val updatesDir = File(context.cacheDir, "updates")
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.isFile) file.delete()
+            }
+        }
     }
 }

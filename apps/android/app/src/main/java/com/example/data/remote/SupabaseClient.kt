@@ -26,13 +26,14 @@ class SupabaseApiException(
 
 class SupabaseClient(
     private val settingsDataStore: SettingsDataStore,
-    private val moshi: Moshi
+    private val moshi: Moshi,
+    baseClient: OkHttpClient? = null
 ) {
     private val refreshMutex = Mutex()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val jpegMediaType = "image/jpeg".toMediaType()
 
-    val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+    val okHttpClient: OkHttpClient = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)

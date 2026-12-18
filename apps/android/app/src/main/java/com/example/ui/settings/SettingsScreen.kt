@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -39,16 +39,18 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,28 +65,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.prefs.AppSettings
 import com.example.service.ScreenshotObserver
 import com.example.ui.UpdateDialogState
-import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.syncedStatusColor
+import com.example.ui.components.LiquidGlassSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
+private val tokenExpiryDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat =
+        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     isAuthBusy: Boolean,
     updateState: UpdateDialogState,
+    bottomContentPadding: Dp = 112.dp,
     onSignIn: (String, String, () -> Unit) -> Unit,
     onRefreshToken: () -> Unit,
     onSignOut: () -> Unit,
@@ -97,7 +106,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val syncedColor = syncedStatusColor()
+    val syncedColor = MaterialTheme.colorScheme.primary
 
     var email by remember { mutableStateOf(settings.userEmail) }
     var password by remember { mutableStateOf("") }
@@ -125,16 +134,25 @@ fun SettingsScreen(
     val canSignIn = !isAuthBusy && settings.isSupabaseConfigured &&
         email.isNotBlank() && password.isNotBlank()
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.70f),
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    )
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = bottomContentPadding
+        ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(key = "settings_header") {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -143,7 +161,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Manage your Supabase session, capture triggers, and updates.",
+                    text = "Manage your Supabase session, appearance, and updates.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -158,105 +176,109 @@ fun SettingsScreen(
                     ?: settings.normalizedSupabaseUrl
             }
 
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ),
-                modifier = Modifier.testTag("settings_supabase_status_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            SettingsSection(title = "Connection") {
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_supabase_status_card")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = if (settings.isSupabaseConfigured) {
-                                    Icons.Rounded.Storage
-                                } else {
-                                    Icons.Rounded.WarningAmber
-                                },
-                                contentDescription = null,
-                                tint = if (settings.isSupabaseConfigured) {
-                                    syncedColor
-                                } else {
-                                    MaterialTheme.colorScheme.tertiary
-                                }
-                            )
-                            Text(
-                                text = "Supabase Project",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (settings.isSupabaseConfigured) {
-                                syncedColor.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.tertiaryContainer
-                            }
-                        ) {
-                            Text(
-                                text = if (settings.isSupabaseConfigured) "Configured" else "Secrets Needed",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (settings.isSupabaseConfigured) {
-                                    syncedColor
-                                } else {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    if (settings.isSupabaseConfigured) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
+                                Icon(
+                                    imageVector = if (settings.isSupabaseConfigured) {
+                                        Icons.Rounded.Storage
+                                    } else {
+                                        Icons.Rounded.WarningAmber
+                                    },
+                                    contentDescription = null,
+                                    tint = if (settings.isSupabaseConfigured) {
+                                        syncedColor
+                                    } else {
+                                        MaterialTheme.colorScheme.tertiary
+                                    }
+                                )
                                 Text(
-                                    text = hostLabel,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    text = "Supabase Project",
+                                    style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = if (settings.isSupabaseConfigured) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                }
+                            ) {
                                 Text(
-                                    text = "Loaded from build secrets.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = if (settings.isSupabaseConfigured) "Configured" else "Secrets Needed",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (settings.isSupabaseConfigured) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets, then rebuild.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
+
+                        if (settings.isSupabaseConfigured) {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = hostLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Loaded from build secrets.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets, then rebuild.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -264,193 +286,200 @@ fun SettingsScreen(
         }
 
         item(key = "supabase_auth_card") {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            SettingsSection(title = "Account") {
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = if (settings.isSignedIn) {
-                                Icons.Rounded.VerifiedUser
-                            } else {
-                                Icons.Rounded.Person
-                            },
-                            contentDescription = null,
-                            tint = if (settings.isSignedIn) syncedColor else MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (settings.isSignedIn) "Account Session" else "Sign In",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-
-                    if (settings.isSignedIn) {
-                        val expiryText = remember(settings.tokenExpiresAtMillis) {
-                            if (settings.tokenExpiresAtMillis > 0L) {
-                                SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
-                                    .format(Date(settings.tokenExpiresAtMillis))
-                            } else "Active"
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = settings.userEmail.ifBlank { "Signed-in account" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "ID: ${settings.userId}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Token renews automatically • Expires $expiryText",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            FilledTonalButton(
-                                onClick = onRefreshToken,
-                                enabled = !isAuthBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_refresh_jwt_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Refresh", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            OutlinedButton(
-                                onClick = onSignOut,
-                                enabled = !isAuthBusy,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("settings_sign_out_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Sign Out", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            Icon(
+                                imageVector = if (settings.isSignedIn) {
+                                    Icons.Rounded.VerifiedUser
+                                } else {
+                                    Icons.Rounded.Person
+                                },
+                                contentDescription = null,
+                                tint = if (settings.isSignedIn) syncedColor else MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = if (settings.isSignedIn) "Account Session" else "Sign In",
+                                style = MaterialTheme.typography.titleMedium
+                            )
                         }
-                    } else {
-                        Text(
-                            text = "Sign in with your Supabase email and password to sync collections and captures.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
 
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Email") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Next
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_email_input"),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password") },
-                            singleLine = true,
-                            visualTransformation = if (showPassword) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showPassword) "Hide password" else "Show password"
+                        if (settings.isSignedIn) {
+                            val expiryText = remember(settings.tokenExpiresAtMillis) {
+                                if (settings.tokenExpiresAtMillis > 0L) {
+                                    tokenExpiryDateFormat.get()?.format(Date(settings.tokenExpiresAtMillis)) ?: "Active"
+                                } else "Active"
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = settings.userEmail.ifBlank { "Signed-in account" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "ID: ${settings.userId}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Token renews automatically • Expires $expiryText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    if (canSignIn) {
-                                        onSignIn(email, password) { password = "" }
-                                    }
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_password_input"),
-                            shape = RoundedCornerShape(14.dp)
-                        )
+                            }
 
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                onSignIn(email, password) { password = "" }
-                            },
-                            enabled = canSignIn,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("settings_sign_in_button"),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            if (isAuthBusy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Signing in…")
-                            } else {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Login,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Sign In")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = onRefreshToken,
+                                    enabled = !isAuthBusy,
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_refresh_jwt_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Refresh", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = onSignOut,
+                                    enabled = !isAuthBusy,
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_sign_out_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Sign Out", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "Sign in with your Supabase email and password to sync collections and captures.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                label = { Text("Email") },
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.large,
+                                colors = fieldColors,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_email_input")
+                            )
+
+                            @Suppress("DEPRECATION")
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("Password") },
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.large,
+                                colors = fieldColors,
+                                visualTransformation = if (showPassword) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { showPassword = !showPassword }) {
+                                        Icon(
+                                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (showPassword) "Hide password" else "Show password"
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (canSignIn) {
+                                            onSignIn(email, password) { password = "" }
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_password_input")
+                            )
+
+                            Button(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    onSignIn(email, password) { password = "" }
+                                },
+                                enabled = canSignIn,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_sign_in_button")
+                            ) {
+                                if (isAuthBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Signing in…")
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Login,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Sign In")
+                                }
                             }
                         }
                     }
@@ -459,116 +488,124 @@ fun SettingsScreen(
         }
 
         item(key = "appearance_capture_card") {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+            SettingsSection(title = "Preferences") {
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PhotoCamera,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column {
-                                Text(
-                                    text = "Screenshot Auto-Prompt",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = "Show a ready badge on the edge bubble after screenshots",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Switch(
-                            checked = settings.screenshotAutoPromptEnabled &&
-                                ScreenshotObserver.hasMediaReadPermission(context),
-                            onCheckedChange = { want ->
-                                if (want) {
-                                    if (ScreenshotObserver.hasMediaReadPermission(context)) {
-                                        onToggleScreenshotPrompt(true)
-                                    } else {
-                                        mediaPermissionLauncher.launch(ScreenshotObserver.requiredPermission())
-                                    }
-                                } else {
-                                    onToggleScreenshotPrompt(false)
-                                }
-                            },
-                            modifier = Modifier.testTag("settings_screenshot_prompt_switch")
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Theme",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
-                            FilterChip(
-                                selected = settings.themeMode == key,
-                                onClick = { onSelectThemeMode(key) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(end = 12.dp)
                             ) {
-                                Text(
-                                    text = "Dynamic Color",
-                                    style = MaterialTheme.typography.titleSmall
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
-                                Text(
-                                    text = "Adapt surfaces to your Android wallpaper palette",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column {
+                                    Text(
+                                        text = "Screenshot Auto-Prompt",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Show a ready badge on the edge bubble after screenshots",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             Switch(
-                                checked = settings.dynamicColorEnabled,
-                                onCheckedChange = onToggleDynamicColor
+                                checked = settings.screenshotAutoPromptEnabled &&
+                                    ScreenshotObserver.hasMediaReadPermission(context),
+                                onCheckedChange = { want ->
+                                    if (want) {
+                                        if (ScreenshotObserver.hasMediaReadPermission(context)) {
+                                            onToggleScreenshotPrompt(true)
+                                        } else {
+                                            mediaPermissionLauncher.launch(ScreenshotObserver.requiredPermission())
+                                        }
+                                    } else {
+                                        onToggleScreenshotPrompt(false)
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_screenshot_prompt_switch")
                             )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Theme",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                                    FilterChip(
+                                        selected = settings.themeMode == key,
+                                        onClick = { onSelectThemeMode(key) },
+                                        label = { Text(label) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp)
+                                ) {
+                                    Text(
+                                        text = "Dynamic Color",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Match your Android wallpaper colors",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.dynamicColorEnabled,
+                                    onCheckedChange = onToggleDynamicColor
+                                )
+                            }
                         }
                     }
                 }
@@ -576,121 +613,127 @@ fun SettingsScreen(
         }
 
         item(key = "updates_card") {
-            ElevatedCard(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            SettingsSection(title = "Updates") {
+                LiquidGlassSurface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                    glassAlpha = 0.84f,
+                    shadowElevation = 0.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SystemUpdate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = "App Updates",
-                                style = MaterialTheme.typography.titleMedium
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
+                            Column {
+                                Text(
+                                    text = "App Updates",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = githubEndpoint,
+                            onValueChange = { githubEndpoint = it },
+                            label = { Text("GitHub Repo or Releases URL") },
+                            placeholder = { Text("owner/repo") },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            colors = fieldColors,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
+                                    onCheckUpdatesNow(githubEndpoint)
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_github_endpoint_input")
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                                text = "Check on app launch",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
+                            )
+                            Switch(
+                                checked = checkOnLaunch,
+                                onCheckedChange = { enabled ->
+                                    checkOnLaunch = enabled
+                                    onSaveUpdatePrefs(githubEndpoint, enabled)
+                                },
+                                modifier = Modifier.testTag("settings_check_updates_launch_switch")
+                            )
+                        }
+
+                        if (!updateState.lastCheckStatus.isNullOrBlank()) {
+                            Text(
+                                text = updateState.lastCheckStatus,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = githubEndpoint,
-                        onValueChange = { githubEndpoint = it },
-                        label = { Text("GitHub Repo or Releases URL") },
-                        placeholder = { Text("owner/repo") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Uri,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
-                                onCheckUpdatesNow(githubEndpoint)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onSaveUpdatePrefs(githubEndpoint, checkOnLaunch) },
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_github_endpoint_input"),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Check on app launch",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 12.dp)
-                        )
-                        Switch(
-                            checked = checkOnLaunch,
-                            onCheckedChange = { enabled ->
-                                checkOnLaunch = enabled
-                                onSaveUpdatePrefs(githubEndpoint, enabled)
-                            },
-                            modifier = Modifier.testTag("settings_check_updates_launch_switch")
-                        )
-                    }
-
-                    if (!updateState.lastCheckStatus.isNullOrBlank()) {
-                        Text(
-                            text = updateState.lastCheckStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onSaveUpdatePrefs(githubEndpoint, checkOnLaunch) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Button(
-                            onClick = {
-                                onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
-                                onCheckUpdatesNow(githubEndpoint)
-                            },
-                            enabled = !updateState.isChecking,
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .testTag("settings_check_updates_button")
-                        ) {
-                            if (updateState.isChecking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Checking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            } else {
-                                Text("Check Updates", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Button(
+                                onClick = {
+                                    onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
+                                    onCheckUpdatesNow(githubEndpoint)
+                                },
+                                enabled = !updateState.isChecking,
+                                shapes = ButtonDefaults.shapes(),
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .testTag("settings_check_updates_button")
+                            ) {
+                                if (updateState.isChecking) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Checking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                } else {
+                                    Text("Check Updates", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
                         }
                     }
@@ -699,11 +742,12 @@ fun SettingsScreen(
         }
 
         item(key = "schema_reference_card") {
-            Surface(
+            LiquidGlassSurface(
                 onClick = { showSchemaReference = !showSchemaReference },
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                tonalElevation = 1.dp,
+                shape = MaterialTheme.shapes.large,
+                tint = MaterialTheme.colorScheme.surfaceContainerLow,
+                glassAlpha = 0.84f,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -741,8 +785,8 @@ fun SettingsScreen(
 
                     AnimatedVisibility(visible = showSchemaReference) {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -754,7 +798,7 @@ fun SettingsScreen(
                                     Storage bucket:
                                     • media  →  {user_id}/{timestamp}-{filename}
                                 """.trimIndent(),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(12.dp)
                             )
@@ -763,5 +807,21 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        content()
     }
 }

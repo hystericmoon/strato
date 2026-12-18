@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
-import type { Collection, CreateCollectionInput } from '../types/models';
+import type { Collection } from '@strato/shared';
+import type { CreateCollectionInput } from '../types/ui';
 import {
   COLLECTION_COLOR_OPTIONS,
   COLLECTION_ICON_OPTIONS,

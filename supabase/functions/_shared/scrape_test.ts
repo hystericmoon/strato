@@ -73,7 +73,7 @@ Deno.test('more than 3 redirects -> 502', async () => {
 });
 
 Deno.test('non-HTML rejected with 415', async () => {
-  for (const t of ['application/json', 'image/png', 'application/pdf', '']) {
+  for (const t of ['application/json', 'application/pdf', '']) {
     const s = await status(scrapeUrl('https://a.com/', {
       resolve: publicDns,
       fetch: mockFetch({ 'https://a.com/': () => new Response('x', { status: 200, headers: t ? { 'content-type': t } : {} }) }),
@@ -132,4 +132,12 @@ Deno.test('readLimited caps output length', async () => {
 Deno.test('invalid URL -> 400', async () => {
   assertEquals(await status(scrapeUrl('http://2130706433/', { resolve: publicDns })), 400);
   assertEquals(await status(scrapeUrl('http://[::ffff:7f00:1]/', { resolve: publicDns })), 400);
+});
+
+Deno.test('direct image URL returns the image as preview', async () => {
+  const r = await scrapeUrl('https://a.com/pics/my%20cat.png', {
+    resolve: publicDns,
+    fetch: mockFetch({ 'https://a.com/pics/my%20cat.png': () => new Response('x', { status: 200, headers: { 'content-type': 'image/png' } }) }),
+  });
+  assertEquals(r, { url: 'https://a.com/pics/my%20cat.png', title: 'my cat.png', description: '', image_url: 'https://a.com/pics/my%20cat.png' });
 });

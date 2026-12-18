@@ -85,6 +85,15 @@ export async function scrapeUrl(rawUrl: string, overrides: Partial<ScrapeDeps> =
       }
 
       const type = (res.headers.get('content-type') ?? '').toLowerCase();
+      if (type.startsWith('image/')) {
+        // Direct image link: the image itself is the preview. Don't download it.
+        await res.body?.cancel().catch(() => {});
+        const last = current.pathname.split('/').pop() || '';
+        let name = last;
+        try { name = decodeURIComponent(last); } catch { /* keep raw */ }
+        name = name || current.hostname;
+        return { url: current.toString(), title: name.slice(0, 500), description: '', image_url: current.toString() };
+      }
       if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) {
         await res.body?.cancel().catch(() => {});
         throw new ScrapeError(415, 'URL does not point to an HTML page.');

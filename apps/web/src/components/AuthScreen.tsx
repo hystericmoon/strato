@@ -1,21 +1,21 @@
 import { useState, type FormEvent } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { StratoClient } from '../lib/supabase';
 import { Lock, Mail, Moon, Sun } from 'lucide-react';
-import type { ThemeMode } from '../types/models';
+import type { ThemeMode } from '../types/ui';
 import { StratoMark } from './StratoMark';
+import imgConcrete from '../assets/images/moodboard_brutalist_concrete_1796044087211.jpg';
+import imgCeramic from '../assets/images/moodboard_ceramic_vessels_1796044087914.jpg';
+import imgAudio from '../assets/images/moodboard_industrial_audio_1796044091290.jpg';
+import imgSwiss from '../assets/images/moodboard_swiss_typography_1796044086195.jpg';
 
 interface AuthScreenProps {
-  supabase: SupabaseClient | null;
-  isSupabaseConfigured: boolean;
-  configError?: string | null;
+  supabase: StratoClient;
   theme: ThemeMode;
   onToggleTheme: () => void;
 }
 
 export function AuthScreen({
   supabase,
-  isSupabaseConfigured,
-  configError = null,
   theme,
   onToggleTheme,
 }: AuthScreenProps) {
@@ -38,14 +38,6 @@ export function AuthScreen({
     }
     if (password.length < 6) {
       setErrorMessage('Password must be at least 6 characters.');
-      return;
-    }
-
-    if (!supabase || !isSupabaseConfigured) {
-      setErrorMessage(
-        configError ||
-          'Supabase environment variables are not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to sign in.'
-      );
       return;
     }
 
@@ -139,7 +131,7 @@ export function AuthScreen({
             <div className="grid grid-cols-3 gap-3 h-[340px]">
               <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                 <img
-                  src="/src/assets/images/moodboard_brutalist_concrete_1796044087211.jpg"
+                  src={imgConcrete}
                   alt="Board-formed concrete courtyard study"
                   width={600}
                   height={800}
@@ -151,7 +143,7 @@ export function AuthScreen({
               <div className="grid grid-rows-2 gap-3 h-full">
                 <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                   <img
-                    src="/src/assets/images/moodboard_ceramic_vessels_1796044087914.jpg"
+                    src={imgCeramic}
                     alt="Matte stoneware ceramic vessels"
                     width={800}
                     height={600}
@@ -161,7 +153,7 @@ export function AuthScreen({
                 </div>
                 <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                   <img
-                    src="/src/assets/images/moodboard_industrial_audio_1796044091290.jpg"
+                    src={imgAudio}
                     alt="Anodized aluminum rotary audio controller"
                     width={800}
                     height={600}
@@ -172,7 +164,7 @@ export function AuthScreen({
               </div>
               <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                 <img
-                  src="/src/assets/images/moodboard_swiss_typography_1796044086195.jpg"
+                  src={imgSwiss}
                   alt="Swiss grid typography monograph"
                   width={600}
                   height={800}
@@ -305,7 +297,7 @@ export function AuthScreen({
 
               <button
                 type="submit"
-                disabled={submitting || !isSupabaseConfigured}
+                disabled={submitting}
                 className="w-full min-h-[44px] rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center justify-center active:scale-[0.99] disabled:opacity-55 ui-transition"
               >
                 {submitting
@@ -318,15 +310,6 @@ export function AuthScreen({
               </button>
             </form>
 
-            {!isSupabaseConfigured && (
-              <div
-                role="alert"
-                className="rounded-lg px-3.5 py-2.5 bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] text-sm"
-              >
-                {configError ||
-                  'Supabase credentials (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY) are required to sign in.'}
-              </div>
-            )}
           </div>
         </section>
       </main>

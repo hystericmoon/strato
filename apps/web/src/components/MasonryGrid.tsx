@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ExternalLink, FileText, Globe, Heart, Image as ImageIcon, Trash2 } from 'lucide-react';
-import type { Collection, Item } from '../types/models';
-import { getDomain, isSafeDisplayUrl } from '../utils/url';
+import { getDomain, isSafeDisplayUrl, type Collection, type Item } from '@strato/shared';
 
 interface MasonryGridProps {
   items: Item[];
+  getImageSrc: (item: Item) => string | null;
   collectionsById: Map<string, Collection>;
   onSelectItem: (item: Item) => void;
   onToggleFavorite: (item: Item) => void;
@@ -31,6 +31,7 @@ function getTypeLabel(type: Item['type']): string {
 
 interface ShowcaseCardProps {
   item: Item;
+  imageSrc: string | null;
   collectionName: string | null;
   onSelect: () => void;
   onToggleFavorite: () => void;
@@ -40,15 +41,16 @@ interface ShowcaseCardProps {
 
 function ShowcaseCard({
   item,
+  imageSrc,
   collectionName,
   onSelect,
   onToggleFavorite,
   onDelete,
   onTagClick,
 }: ShowcaseCardProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const safeCoverUrl =
-    !imgFailed && isSafeDisplayUrl(item.cover_image_url) ? item.cover_image_url : null;
+    imageSrc && failedSrc !== imageSrc ? imageSrc : null;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
 
@@ -75,7 +77,7 @@ function ShowcaseCard({
               referrerPolicy="no-referrer"
               loading="lazy"
               decoding="async"
-              onError={() => setImgFailed(true)}
+              onError={() => setFailedSrc(imageSrc)}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
           </button>
@@ -237,6 +239,7 @@ function ShowcaseCard({
 
 export function MasonryGrid({
   items,
+  getImageSrc,
   collectionsById,
   onSelectItem,
   onToggleFavorite,
@@ -252,6 +255,7 @@ export function MasonryGrid({
         <ShowcaseCard
           key={item.id}
           item={item}
+          imageSrc={getImageSrc(item)}
           collectionName={
             item.collection_id ? collectionsById.get(item.collection_id)?.name ?? null : null
           }

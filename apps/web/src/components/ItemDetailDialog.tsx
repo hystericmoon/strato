@@ -1,11 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ExternalLink, Heart, Trash2, X } from 'lucide-react';
-import type { Collection, Item, UpdateItemInput } from '../types/models';
-import { getDomain, isSafeDisplayUrl } from '../utils/url';
-import { parseTagsInput } from '../utils/collections';
+import {
+  getDomain,
+  isSafeDisplayUrl,
+  parseTagsInput,
+  type Collection,
+  type Item,
+} from '@strato/shared';
+import type { UpdateItemInput } from '../types/ui';
 
 interface ItemDetailDialogProps {
   item: Item | null;
+  imageSrc: string | null;
   collections: Collection[];
   onClose: () => void;
   onUpdate: (itemId: string, patch: UpdateItemInput) => Promise<void>;
@@ -14,6 +20,7 @@ interface ItemDetailDialogProps {
 
 export function ItemDetailDialog({
   item,
+  imageSrc,
   collections,
   onClose,
   onUpdate,
@@ -51,7 +58,7 @@ export function ItemDetailDialog({
 
   if (!item) return null;
 
-  const safeCover = isSafeDisplayUrl(item.cover_image_url) ? item.cover_image_url : null;
+  const safeCover = imageSrc;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
 

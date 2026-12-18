@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ExternalLink, FileText, Globe, Heart, Image as ImageIcon, Trash2 } from 'lucide-react';
-import type { Collection, Item } from '../types/models';
-import { getDomain, isSafeDisplayUrl } from '../utils/url';
+import { getDomain, isSafeDisplayUrl, type Collection, type Item } from '@strato/shared';
 
 interface CompactListViewProps {
   items: Item[];
+  getImageSrc: (item: Item) => string | null;
   collectionsById: Map<string, Collection>;
   onSelectItem: (item: Item) => void;
   onToggleFavorite: (item: Item) => void;
@@ -25,6 +25,7 @@ function formatDate(iso: string): string {
 
 interface CompactRowProps {
   item: Item;
+  imageSrc: string | null;
   collectionName: string | null;
   onSelect: () => void;
   onToggleFavorite: () => void;
@@ -33,14 +34,15 @@ interface CompactRowProps {
 
 function CompactRow({
   item,
+  imageSrc,
   collectionName,
   onSelect,
   onToggleFavorite,
   onDelete,
 }: CompactRowProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const safeCover =
-    !imgFailed && isSafeDisplayUrl(item.cover_image_url) ? item.cover_image_url : null;
+    imageSrc && failedSrc !== imageSrc ? imageSrc : null;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
 
@@ -64,7 +66,7 @@ function CompactRow({
             referrerPolicy="no-referrer"
             loading="lazy"
             decoding="async"
-            onError={() => setImgFailed(true)}
+            onError={() => setFailedSrc(imageSrc)}
             className="w-full h-full object-cover"
           />
         ) : item.type === 'image' ? (
@@ -158,6 +160,7 @@ function CompactRow({
 
 export function CompactListView({
   items,
+  getImageSrc,
   collectionsById,
   onSelectItem,
   onToggleFavorite,
@@ -173,6 +176,7 @@ export function CompactListView({
           <CompactRow
             key={item.id}
             item={item}
+            imageSrc={getImageSrc(item)}
             collectionName={
               item.collection_id ? collectionsById.get(item.collection_id)?.name ?? null : null
             }

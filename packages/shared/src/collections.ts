@@ -1,10 +1,18 @@
-import type {
-  Collection,
-  CollectionNode,
-  Item,
-  QuickFilter,
-  TagStat,
-} from '../types/models';
+import type { Collection, Item } from './models.ts';
+
+export type QuickFilter = 'all' | 'favorites' | 'unsorted';
+
+export interface CollectionNode extends Collection {
+  children: CollectionNode[];
+  directCount: number;
+  totalCount: number;
+  depth: number;
+}
+
+export interface TagStat {
+  tag: string;
+  count: number;
+}
 
 export interface FilterCriteria {
   quickFilter: QuickFilter | null;
@@ -44,6 +52,7 @@ export function buildCollectionTree(
   const byId = new Map<string, CollectionNode>();
 
   for (const col of collections) {
+    if (col.deleted_at) continue;
     byId.set(col.id, {
       ...col,
       children: [],
@@ -96,6 +105,7 @@ export function getDescendantIds(
   while (added) {
     added = false;
     for (const col of collections) {
+      if (col.deleted_at) continue;
       if (col.parent_id && result.has(col.parent_id) && !result.has(col.id)) {
         result.add(col.id);
         added = true;

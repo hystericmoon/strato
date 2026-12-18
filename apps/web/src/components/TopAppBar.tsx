@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { LayoutGrid, List, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react';
-import type { ThemeMode, ViewMode } from '../types/models';
+import type { ThemeMode, ViewMode } from '../types/ui';
 
 interface TopAppBarProps {
   searchInputRef: RefObject<HTMLInputElement | null>;

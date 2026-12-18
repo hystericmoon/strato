@@ -32,3 +32,17 @@ export function buildMediaPath(userId: string, fileName: string, now = Date.now(
  * Rows with `deleted_at` set are tombstones: remove them locally, keep the cursor moving.
  */
 export const SYNC_PAGE_SIZE = 500;
+
+/**
+ * Edge function `scrape`: POST {SUPABASE_URL}/functions/v1/scrape
+ * Headers: Authorization: Bearer <user access token>, apikey: <anon key>
+ * Body: { url: string }  →  200 ScrapeResult | 4xx/5xx { error: string }
+ */
+export const SCRAPE_FUNCTION = 'scrape';
+export interface ScrapeRequest { url: string }
+export interface ScrapeResult {
+  url: string;              // final URL after redirects
+  title: string;
+  description: string;
+  image_url: string | null; // og:image / twitter:image, absolute https URL
+}

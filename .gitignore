@@ -9,3 +9,6 @@ dist/
 *.keystore
 .DS_Store
 .claude/worktrees/
+
+# Supabase CLI local state
+supabase/.temp/

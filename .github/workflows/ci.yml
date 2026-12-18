@@ -79,7 +79,10 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test --allow-net=none supabase/functions/_shared/
-      - run: deno check supabase/functions/scrape/index.ts
+      # Run from the function dir so Deno picks up its deno.json import map,
+      # the same way `supabase functions deploy` resolves it.
+      - run: deno check index.ts
+        working-directory: supabase/functions/scrape
 
   database:
     name: Database (migrations, RLS and triggers)

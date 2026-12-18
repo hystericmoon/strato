@@ -1,59 +1,79 @@
 <!doctype html>
-<html lang="en" data-theme="system">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Strato</title>
     <meta name="manifest.type" content="browser_action" />
-    <link rel="stylesheet" href="../../assets/m3-tokens.css" />
+    <link rel="stylesheet" href="../../assets/base.css" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header class="popup-header">
-      <h1 class="popup-brand">Strato</h1>
-      <div class="popup-header-actions">
-        <button id="themeToggleBtn" type="button" class="m3-btn m3-btn-text" aria-label="Switch to dark theme">Dark</button>
-        <button id="openOptionsBtn" type="button" class="m3-btn m3-btn-text">Options</button>
+      <div class="brand">
+        <img src="/icons/icon48.png" alt="" />
+        <h1>Strato</h1>
       </div>
+      <button id="openOptionsBtn" type="button" class="btn btn-text">Options</button>
     </header>
 
-    <main>
-      <section class="m3-card" aria-labelledby="saveHeading">
-        <h2 id="saveHeading" class="sr-only">Save current tab</h2>
-        <form id="saveTabForm" class="field-stack">
-          <div>
-            <label for="tabTitleInput" class="m3-field-label">Page title</label>
-            <input id="tabTitleInput" type="text" class="m3-pill-input" placeholder="Untitled page" required />
-          </div>
-          <div>
-            <label for="tabUrlInput" class="m3-field-label">URL</label>
-            <input id="tabUrlInput" type="url" class="m3-pill-input m3-mono" placeholder="https://example.com" required />
-          </div>
-          <div>
-            <span id="collectionLabel" class="m3-field-label">Collection</span>
-            <div id="collectionChips" class="m3-chip-group" role="group" aria-labelledby="collectionLabel"></div>
-          </div>
-          <div>
-            <label for="tagsInput" class="m3-field-label">Tags (comma-separated)</label>
-            <input id="tagsInput" type="text" class="m3-pill-input" placeholder="design, reference" />
-          </div>
-          <button id="saveBtn" type="submit" class="m3-btn m3-btn-filled">Save to Strato</button>
-        </form>
+    <main id="view" aria-busy="true">
+      <p id="loadingView" class="muted">Loading&hellip;</p>
+
+      <section id="notConfiguredView" class="card state-card" hidden>
+        <h2>Strato isn&rsquo;t configured</h2>
+        <p class="muted">This build has no Supabase project, so it can&rsquo;t sign in or save pages. Set WXT_SUPABASE_URL and WXT_SUPABASE_ANON_KEY and rebuild the extension.</p>
       </section>
 
-      <section class="m3-card-compact sync-row" aria-labelledby="syncHeading">
-        <h2 id="syncHeading" class="sr-only">Sync</h2>
-        <div class="sync-meta">
-          <span>Last synced</span>
-          <span id="lastSyncedLabel" class="m3-mono">Never</span>
-        </div>
-        <div id="status" class="m3-banner" role="status" aria-live="polite" aria-atomic="true"></div>
-        <div class="sync-actions">
-          <button id="syncNowBtn" type="button" class="m3-btn m3-btn-tonal">Sync now</button>
-          <button id="importBtn" type="button" class="m3-btn m3-btn-outlined">Import Chrome bookmarks</button>
-        </div>
+      <section id="signedOutView" class="card state-card" hidden>
+        <h2>Welcome to Strato</h2>
+        <p class="muted">Sign in to save pages to Strato.</p>
+        <button id="signInBtn" type="button" class="btn btn-primary btn-lg">Sign in</button>
       </section>
+
+      <section id="unsupportedView" class="card state-card" hidden>
+        <h2>This page can&rsquo;t be saved</h2>
+        <p class="muted">Strato can save web pages (http and https). Open one in this tab to save it.</p>
+      </section>
+
+      <div id="readyView" hidden>
+        <section class="card" aria-labelledby="saveHeading">
+          <h2 id="saveHeading" class="sr-only">Save current tab</h2>
+          <form id="saveTabForm" class="stack">
+            <div class="field">
+              <label for="tabTitleInput" class="field-label">Page title</label>
+              <input id="tabTitleInput" type="text" class="input" placeholder="Untitled page" required />
+            </div>
+            <div class="field">
+              <label for="tabUrlInput" class="field-label">URL</label>
+              <input id="tabUrlInput" type="url" class="input mono" placeholder="https://example.com" spellcheck="false" required />
+            </div>
+            <fieldset class="field">
+              <legend class="field-label">Collection</legend>
+              <div id="collectionChips" class="chip-group" role="radiogroup" aria-label="Collection"></div>
+            </fieldset>
+            <div class="field">
+              <label for="tagsInput" class="field-label">Tags (comma-separated)</label>
+              <input id="tagsInput" type="text" class="input" placeholder="design, reference" />
+            </div>
+            <button id="saveBtn" type="submit" class="btn btn-primary btn-lg">Save to Strato</button>
+          </form>
+        </section>
+
+        <section class="card sync-row" aria-label="Sync">
+          <div class="sync-meta">
+            <span class="muted">Last synced</span>
+            <span id="lastSyncedLabel">Never</span>
+          </div>
+          <button id="syncNowBtn" type="button" class="btn btn-text">Sync now</button>
+        </section>
+      </div>
     </main>
+
+    <div id="notices" class="notices">
+      <p id="status" class="notice" role="status" aria-live="polite"></p>
+      <p id="alert" class="notice notice-error" role="alert"></p>
+    </div>
 
     <script type="module" src="./main.ts"></script>
   </body>

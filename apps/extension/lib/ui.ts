@@ -7,16 +7,44 @@ export function $<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
+/** Mirrors the shared tokens.css contract: `.dark` / `.light` on <html>, none = follow the OS. */
 export function applyTheme(theme: Theme | undefined): Theme {
   const next = theme ?? 'system';
-  document.documentElement.setAttribute('data-theme', next);
+  const root = document.documentElement;
+  root.classList.toggle('dark', next === 'dark');
+  root.classList.toggle('light', next === 'light');
   return next;
 }
 
-/** Writes into an always-present aria-live region so screen readers announce it. */
-export function setStatus(el: HTMLElement, text: string, variant: 'success' | 'error' = 'success'): void {
-  el.textContent = text;
-  el.className = text ? `m3-banner ${variant === 'error' ? 'm3-banner-error' : 'm3-banner-success'}` : 'm3-banner';
+const ICON_OK = '<path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/>';
+const ICON_ERR = '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>';
+
+function noticeContent(el: HTMLElement, text: string, icon: string) {
+  if (!text) return el.replaceChildren();
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = icon;
+  const span = document.createElement('span');
+  span.textContent = text;
+  el.replaceChildren(svg, span);
+}
+
+/**
+ * Writes into an always-present live region. `container` holds `[role=status]` (polite) and
+ * `[role=alert]` (errors); only one shows a message at a time.
+ */
+export function setStatus(container: HTMLElement, text: string, variant: 'success' | 'error' = 'success'): void {
+  const status = container.querySelector<HTMLElement>('[role=status]');
+  const alert = container.querySelector<HTMLElement>('[role=alert]');
+  if (!status || !alert) throw new Error('Notice container needs a [role=status] and a [role=alert] child');
+  noticeContent(status, variant === 'success' ? text : '', ICON_OK);
+  noticeContent(alert, variant === 'error' ? text : '', ICON_ERR);
 }
 
 export async function withBusy<T>(button: HTMLButtonElement, busyLabel: string, fn: () => Promise<T>): Promise<T> {

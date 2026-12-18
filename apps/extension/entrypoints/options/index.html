@@ -1,84 +1,103 @@
 <!doctype html>
-<html lang="en" data-theme="system">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Strato options</title>
     <meta name="manifest.open_in_tab" content="true" />
-    <link rel="stylesheet" href="../../assets/m3-tokens.css" />
+    <link rel="stylesheet" href="../../assets/base.css" />
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <header class="page-header">
+      <img src="/icons/icon48.png" alt="" width="32" height="32" />
       <div>
         <h1 class="page-title">Strato options</h1>
-        <p class="page-subtitle">Account, sync schedule and appearance.</p>
-      </div>
-      <div class="theme-field">
-        <label for="themeSelect" class="m3-field-label">Theme</label>
-        <select id="themeSelect" class="m3-pill-input">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+        <p class="muted">Account, sync, import and appearance.</p>
       </div>
     </header>
 
-    <main class="sections">
-      <div id="status" class="m3-banner" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="notices" class="notices">
+      <p id="status" class="notice" role="status" aria-live="polite"></p>
+      <p id="alert" class="notice notice-error" role="alert"></p>
+    </div>
 
-      <section class="m3-card" aria-labelledby="accountHeading">
+    <main class="sections">
+      <section class="card" aria-labelledby="accountHeading">
         <h2 id="accountHeading" class="section-title">Account</h2>
-        <div class="project-line">
-          <span>Project</span>
-          <strong id="projectHost" class="m3-mono"></strong>
-        </div>
+        <p class="project-line muted">Project <strong id="projectHost" class="mono"></strong></p>
 
         <div id="sessionSummary" class="session-summary" hidden>
           <div>
             <strong id="sessionEmail"></strong>
-            <div id="sessionMeta" class="m3-mono session-meta"></div>
+            <div id="sessionMeta" class="session-meta muted"></div>
           </div>
           <div class="actions-row">
-            <button id="refreshBtn" type="button" class="m3-btn m3-btn-tonal">Refresh session</button>
-            <button id="signOutBtn" type="button" class="m3-btn m3-btn-outlined">Sign out</button>
+            <button id="refreshBtn" type="button" class="btn btn-secondary">Refresh session</button>
+            <button id="signOutBtn" type="button" class="btn btn-secondary">Sign out</button>
           </div>
         </div>
 
         <form id="authForm" class="form-grid">
           <div class="form-row-2">
-            <div>
-              <label for="emailInput" class="m3-field-label">Email</label>
-              <input id="emailInput" type="email" class="m3-pill-input" autocomplete="username" placeholder="you@example.com" required />
+            <div class="field">
+              <label for="emailInput" class="field-label">Email</label>
+              <input id="emailInput" type="email" class="input" autocomplete="username" placeholder="you@example.com" required />
             </div>
-            <div>
-              <label for="passwordInput" class="m3-field-label">Password</label>
-              <input id="passwordInput" type="password" class="m3-pill-input" autocomplete="current-password" required />
+            <div class="field">
+              <label for="passwordInput" class="field-label">Password</label>
+              <input id="passwordInput" type="password" class="input" autocomplete="current-password" required />
             </div>
           </div>
           <div class="actions-row">
-            <button id="signInBtn" type="submit" class="m3-btn m3-btn-filled">Sign in</button>
+            <button id="signInBtn" type="submit" class="btn btn-primary">Sign in</button>
           </div>
         </form>
       </section>
 
-      <section class="m3-card" aria-labelledby="syncHeading">
+      <section class="card" aria-labelledby="syncHeading">
         <h2 id="syncHeading" class="section-title">Sync</h2>
         <form id="settingsForm" class="form-grid">
           <div class="form-row-2">
-            <div>
-              <label for="syncIntervalInput" class="m3-field-label">Sync interval (minutes)</label>
-              <input id="syncIntervalInput" type="number" min="1" max="1440" class="m3-pill-input m3-mono" required />
+            <div class="field">
+              <label for="syncIntervalInput" class="field-label">Sync interval (minutes)</label>
+              <input id="syncIntervalInput" type="number" min="1" max="1440" class="input mono" required />
             </div>
-            <div>
-              <label for="rootFolderInput" class="m3-field-label">Root bookmark folder</label>
-              <input id="rootFolderInput" type="text" class="m3-pill-input" required />
+            <div class="field">
+              <label for="rootFolderInput" class="field-label">Root bookmark folder</label>
+              <input id="rootFolderInput" type="text" class="input" required />
             </div>
           </div>
           <div class="actions-row">
-            <button type="submit" class="m3-btn m3-btn-filled">Save settings</button>
+            <button type="submit" class="btn btn-primary">Save settings</button>
           </div>
         </form>
+      </section>
+
+      <section class="card" aria-labelledby="importHeading">
+        <h2 id="importHeading" class="section-title">Import</h2>
+        <p class="muted import-copy">
+          Copy your existing Chrome bookmark folders and bookmarks into Strato as collections and saved pages. Run this once when you start; it can take a moment for large libraries. You need to be signed in.
+        </p>
+        <div class="actions-row">
+          <button id="importBtn" type="button" class="btn btn-secondary">Import Chrome bookmarks</button>
+        </div>
+        <div id="importNotices" class="notices import-notices">
+          <p id="importStatus" class="notice" role="status" aria-live="polite"></p>
+          <p id="importAlert" class="notice notice-error" role="alert"></p>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="themeHeading">
+        <h2 id="themeHeading" class="section-title">Appearance</h2>
+        <fieldset class="field">
+          <legend class="field-label">Theme</legend>
+          <div class="chip-group" role="radiogroup" aria-label="Theme">
+            <label class="chip"><input type="radio" name="theme" value="system" /><span>System</span></label>
+            <label class="chip"><input type="radio" name="theme" value="light" /><span>Light</span></label>
+            <label class="chip"><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+          </div>
+        </fieldset>
       </section>
     </main>
 

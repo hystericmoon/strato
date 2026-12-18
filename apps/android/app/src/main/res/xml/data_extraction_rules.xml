@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/clipvault_settings.preferences_pb" />
+        <exclude domain="database" path="clipvault_offline.db" />
+        <exclude domain="file" path="pending_uploads" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/clipvault_settings.preferences_pb" />
+        <exclude domain="database" path="clipvault_offline.db" />
+        <exclude domain="file" path="pending_uploads" />
+    </device-transfer>
+</data-extraction-rules>

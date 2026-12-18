@@ -1,0 +1,266 @@
+import { useState } from 'react';
+import { ExternalLink, FileText, Globe, Heart, Image as ImageIcon, Trash2 } from 'lucide-react';
+import type { Collection, Item } from '../types/models';
+import { getDomain, isSafeDisplayUrl } from '../utils/url';
+
+interface MasonryGridProps {
+  items: Item[];
+  collectionsById: Map<string, Collection>;
+  onSelectItem: (item: Item) => void;
+  onToggleFavorite: (item: Item) => void;
+  onDeleteItem: (itemId: string) => void;
+  onTagClick?: (tag: string) => void;
+}
+
+function formatShortDate(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
+
+function getTypeLabel(type: Item['type']): string {
+  if (type === 'link') return 'Link';
+  if (type === 'image') return 'Image';
+  return 'Note';
+}
+
+interface ShowcaseCardProps {
+  item: Item;
+  collectionName: string | null;
+  onSelect: () => void;
+  onToggleFavorite: () => void;
+  onDelete: () => void;
+  onTagClick?: (tag: string) => void;
+}
+
+function ShowcaseCard({
+  item,
+  collectionName,
+  onSelect,
+  onToggleFavorite,
+  onDelete,
+  onTagClick,
+}: ShowcaseCardProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const safeCoverUrl =
+    !imgFailed && isSafeDisplayUrl(item.cover_image_url) ? item.cover_image_url : null;
+  const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
+  const domain = getDomain(item.url);
+
+  const badgeChar = (domain || item.title || 'S').charAt(0).toUpperCase();
+
+  return (
+    <article
+      data-testid="moodboard-card"
+      className="group rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] shadow-[var(--shadow-card)] overflow-hidden flex flex-col ui-transition"
+    >
+      <div className="relative aspect-[16/10] bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)] overflow-hidden">
+        {safeCoverUrl ? (
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Open ${item.title}`}
+            className="block w-full h-full text-left focus-visible:outline-offset-[-2px]"
+          >
+            <img
+              src={safeCoverUrl}
+              alt={item.title}
+              width={640}
+              height={400}
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            />
+          </button>
+        ) : item.type === 'image' ? (
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Open ${item.title}`}
+            className="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--text-secondary)] px-4"
+          >
+            <ImageIcon className="w-6 h-6 text-[var(--text-muted)]" aria-hidden="true" />
+            <span className="text-xs font-medium truncate max-w-full">{item.title}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Open ${item.title}`}
+            className="w-full h-full p-4 flex flex-col justify-between text-left bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]/60 ui-transition"
+          >
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] font-mono-code pr-20 truncate">
+              {item.type === 'link' ? (
+                <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="truncate">{domain || 'Personal note'}</span>
+            </div>
+            <div className="space-y-1.5 my-auto pt-2">
+              <p className="text-sm font-semibold text-[var(--text-primary)] line-clamp-2 leading-snug">
+                {item.title}
+              </p>
+              {item.description && (
+                <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
+                  {item.description}
+                </p>
+              )}
+            </div>
+          </button>
+        )}
+
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity duration-150">
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label={
+              item.is_favorite
+                ? `Remove ${item.title} from favorites`
+                : `Add ${item.title} to favorites`
+            }
+            aria-pressed={item.is_favorite}
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:border-[var(--border-strong)] ui-transition"
+          >
+            <Heart
+              className={`w-3.5 h-3.5 ${
+                item.is_favorite ? 'fill-[var(--accent)] text-[var(--accent)]' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {safeHref && (
+            <a
+              href={safeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open external link for ${item.title}`}
+              className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:border-[var(--border-strong)] ui-transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          )}
+
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Delete ${item.title}`}
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)] flex items-center justify-center shadow-sm hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] hover:border-[var(--danger-fg)]/40 ui-transition"
+          >
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span
+                aria-hidden="true"
+                className="w-6 h-6 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[11px] font-mono-code font-medium text-[var(--text-secondary)] flex items-center justify-center shrink-0"
+              >
+                {badgeChar}
+              </span>
+              <button
+                type="button"
+                onClick={onSelect}
+                className="text-left min-w-0 flex-1"
+              >
+                <h3 className="studio-title text-[0.9375rem] text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] ui-transition">
+                  {item.title}
+                </h3>
+              </button>
+            </div>
+
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)] font-mono-code text-[11px] text-[var(--text-secondary)] shrink-0">
+              {getTypeLabel(item.type)}
+            </span>
+          </div>
+
+          {safeCoverUrl && item.description && (
+            <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+              {item.description}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5 pt-0.5">
+          <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+            <div className="flex items-center gap-1.5 min-w-0 truncate">
+              {domain && <span className="font-mono-code truncate">{domain}</span>}
+              {domain && collectionName && <span aria-hidden="true">·</span>}
+              {collectionName && <span className="truncate">{collectionName}</span>}
+              {!domain && !collectionName && <span>Unsorted</span>}
+            </div>
+            <span className="font-mono-code tabular-nums whitespace-nowrap shrink-0">
+              {formatShortDate(item.created_at)}
+            </span>
+          </div>
+
+          {item.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {item.tags.slice(0, 3).map((tag) =>
+                onTagClick ? (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onTagClick(tag)}
+                    className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-medium ui-transition"
+                  >
+                    #{tag}
+                  </button>
+                ) : (
+                  <span
+                    key={tag}
+                    className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--accent)] text-[11px] font-medium"
+                  >
+                    #{tag}
+                  </span>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function MasonryGrid({
+  items,
+  collectionsById,
+  onSelectItem,
+  onToggleFavorite,
+  onDeleteItem,
+  onTagClick,
+}: MasonryGridProps) {
+  return (
+    <div
+      data-testid="masonry-grid"
+      className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
+    >
+      {items.map((item) => (
+        <ShowcaseCard
+          key={item.id}
+          item={item}
+          collectionName={
+            item.collection_id ? collectionsById.get(item.collection_id)?.name ?? null : null
+          }
+          onSelect={() => onSelectItem(item)}
+          onToggleFavorite={() => onToggleFavorite(item)}
+          onDelete={() => onDeleteItem(item.id)}
+          onTagClick={onTagClick}
+        />
+      ))}
+    </div>
+  );
+}

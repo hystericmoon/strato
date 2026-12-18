@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildCollectionTree,
+  computeQuickCounts,
+  computeTagStats,
+  filterItems,
+  parseTagsInput,
+} from './collections';
+import type { Collection, Item } from '../types/models';
+
+const collections: Collection[] = [
+  {
+    id: 'c-arch',
+    user_id: 'u1',
+    parent_id: null,
+    name: 'Architecture',
+    icon: 'building',
+    color: '#1a5c8a',
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'c-nordic',
+    user_id: 'u1',
+    parent_id: 'c-arch',
+    name: 'Nordic Minimal',
+    icon: 'mountain',
+    color: '#2d6a4f',
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'c-design',
+    user_id: 'u1',
+    parent_id: null,
+    name: 'Design Systems',
+    icon: 'layers',
+    color: '#68587a',
+    created_at: '2026-11-01T00:00:00Z',
+    updated_at: '2026-11-01T00:00:00Z',
+  },
+];
+
+const items: Item[] = [
+  {
+    id: 'i1',
+    user_id: 'u1',
+    collection_id: 'c-nordic',
+    type: 'image',
+    url: null,
+    title: 'Fjord Timber Cabin',
+    description: 'Charred larch cantilevered studio.',
+    cover_image_url: '/src/assets/images/cabin.jpg',
+    tags: ['architecture', 'nordic'],
+    is_favorite: true,
+    deleted_at: null,
+    created_at: '2026-11-10T10:00:00Z',
+    updated_at: '2026-11-10T10:00:00Z',
+  },
+  {
+    id: 'i2',
+    user_id: 'u1',
+    collection_id: 'c-arch',
+    type: 'link',
+    url: 'https://archdaily.example/brutalist',
+    title: 'Board-Formed Concrete Study',
+    description: 'Courtyard light and shadow monograph.',
+    cover_image_url: null,
+    tags: ['architecture', 'concrete'],
+    is_favorite: false,
+    deleted_at: null,
+    created_at: '2026-11-12T10:00:00Z',
+    updated_at: '2026-11-12T10:00:00Z',
+  },
+  {
+    id: 'i3',
+    user_id: 'u1',
+    collection_id: null,
+    type: 'note',
+    url: null,
+    title: 'Material 3 Tonal Elevation Notes',
+    description: 'Use surfaceContainerLow for cards and surfaceContainerHigh for search.',
+    cover_image_url: null,
+    tags: ['m3', 'tokens'],
+    is_favorite: true,
+    deleted_at: null,
+    created_at: '2026-11-15T10:00:00Z',
+    updated_at: '2026-11-15T10:00:00Z',
+  },
+];
+
+test('buildCollectionTree nests children and rolls up item counts', () => {
+  const tree = buildCollectionTree(collections, items);
+  assert.equal(tree.length, 2);
+  const arch = tree.find((c) => c.id === 'c-arch');
+  assert.ok(arch);
+  assert.equal(arch.directCount, 1);
+  assert.equal(arch.totalCount, 2);
+  assert.equal(arch.children.length, 1);
+  assert.equal(arch.children[0].id, 'c-nordic');
+  assert.equal(arch.children[0].depth, 1);
+});
+
+test('computeQuickCounts and computeTagStats reflect active items', () => {
+  assert.deepEqual(computeQuickCounts(items), { all: 3, favorites: 2, unsorted: 1 });
+  const stats = computeTagStats(items);
+  assert.equal(stats[0].tag, 'architecture');
+  assert.equal(stats[0].count, 2);
+});
+
+test('filterItems filters by parent collection including descendants, tags, and search', () => {
+  const archItems = filterItems(items, collections, {
+    quickFilter: null,
+    collectionId: 'c-arch',
+    selectedTags: [],
+    searchQuery: '',
+  });
+  assert.deepEqual(
+    archItems.map((i) => i.id),
+    ['i2', 'i1']
+  );
+
+  const searchByUrl = filterItems(items, collections, {
+    quickFilter: 'all',
+    collectionId: null,
+    selectedTags: [],
+    searchQuery: 'archdaily.example',
+  });
+  assert.deepEqual(
+    searchByUrl.map((i) => i.id),
+    ['i2']
+  );
+
+  const byTag = filterItems(items, collections, {
+    quickFilter: 'all',
+    collectionId: null,
+    selectedTags: ['nordic'],
+    searchQuery: '',
+  });
+  assert.deepEqual(
+    byTag.map((i) => i.id),
+    ['i1']
+  );
+});
+
+test('parseTagsInput normalizes and deduplicates comma-separated tags', () => {
+  assert.deepEqual(parseTagsInput(' #Design, M3 , design,  Editorial '), [
+    'design',
+    'm3',
+    'editorial',
+  ]);
+});

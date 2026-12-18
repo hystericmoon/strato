@@ -1,0 +1,702 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { initSupabase } from './lib/supabase';
+import type {
+  AppUser,
+  Item,
+  ItemType,
+  QuickFilter,
+  ThemeMode,
+  ViewMode,
+} from './types/models';
+import {
+  buildCollectionTree,
+  computeQuickCounts,
+  computeTagStats,
+  filterItems,
+} from './utils/collections';
+import { useWorkspaceData } from './hooks/useWorkspaceData';
+import { AuthScreen } from './components/AuthScreen';
+import { NavigationDrawer } from './components/NavigationDrawer';
+import { TopAppBar } from './components/TopAppBar';
+import { MasonryGrid } from './components/MasonryGrid';
+import { CompactListView } from './components/CompactListView';
+import { Snackbar, type SnackbarState } from './components/Snackbar';
+
+const CaptureDialog = lazy(() =>
+  import('./components/CaptureDialog').then((m) => ({ default: m.CaptureDialog }))
+);
+const CollectionDialog = lazy(() =>
+  import('./components/CollectionDialog').then((m) => ({ default: m.CollectionDialog }))
+);
+const ItemDetailDialog = lazy(() =>
+  import('./components/ItemDetailDialog').then((m) => ({ default: m.ItemDetailDialog }))
+);
+
+type TypeFilter = 'all' | ItemType;
+
+function getInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem('strato-theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    if (window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
+  } catch {
+    return 'light';
+  }
+  return 'light';
+}
+
+function getInitialViewMode(): ViewMode {
+  try {
+    const saved = localStorage.getItem('strato-view-mode');
+    if (saved === 'list' || saved === 'grid') return saved;
+  } catch {
+    return 'grid';
+  }
+  return 'grid';
+}
+
+export default function App() {
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
+  const [isSupabaseConfigured, setIsSupabaseConfigured] = useState(false);
+  const [supabaseConfigError, setSupabaseConfigError] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AppUser | null>(null);
+
+  const [drawerCollapsed, setDrawerCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [quickFilter, setQuickFilter] = useState<QuickFilter | null>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
+
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureInitialTab, setCaptureInitialTab] = useState<ItemType>('link');
+  const [pastedImageFile, setPastedImageFile] = useState<File | null>(null);
+  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
+  const [collectionDialogParentId, setCollectionDialogParentId] = useState<string | null>(null);
+  const [activeItem, setActiveItem] = useState<Item | null>(null);
+  const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+
+  const snackbarTimerRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('strato-theme', theme);
+    } catch {
+      // Storage unavailable in private browsing
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('strato-view-mode', viewMode);
+    } catch {
+      // Storage unavailable in private browsing
+    }
+  }, [viewMode]);
+
+  const showSnackbar = useCallback(
+    (message: string, actionLabel?: string, onAction?: () => void) => {
+      if (snackbarTimerRef.current) {
+        window.clearTimeout(snackbarTimerRef.current);
+      }
+      setSnackbar({
+        id: Date.now(),
+        message,
+        actionLabel,
+        onAction,
+      });
+      snackbarTimerRef.current = window.setTimeout(() => {
+        setSnackbar(null);
+      }, 4500);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (snackbarTimerRef.current) {
+        window.clearTimeout(snackbarTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+
+    async function bootstrapAuth() {
+      try {
+        const { client, isConfigured, configError } = await initSupabase();
+        if (!active) return;
+        setSupabase(client);
+        setIsSupabaseConfigured(isConfigured);
+        setSupabaseConfigError(configError);
+
+        if (!client || !isConfigured) {
+          return;
+        }
+
+        const {
+          data: { session },
+        } = await client.auth.getSession();
+
+        if (!active) return;
+
+        if (session?.user) {
+          setUser({
+            id: session.user.id,
+            email: session.user.email || 'Account',
+          });
+        }
+
+        const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+          if (!active) return;
+          if (nextSession?.user) {
+            setUser({
+              id: nextSession.user.id,
+              email: nextSession.user.email || 'Account',
+            });
+          } else {
+            setUser(null);
+          }
+        });
+
+        unsubscribe = () => listener.subscription.unsubscribe();
+      } catch (err) {
+        if (!active) return;
+        setSupabaseConfigError(
+          err instanceof Error ? err.message : 'Unable to initialize authentication.'
+        );
+      } finally {
+        if (active) setAuthReady(true);
+      }
+    }
+
+    void bootstrapAuth();
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+
+  const handleItemSynced = useCallback(
+    (syncedItem: Item) => {
+      showSnackbar('New item synced', 'View', () => setActiveItem(syncedItem));
+    },
+    [showSnackbar]
+  );
+
+  const handleNotify = useCallback(
+    (message: string) => {
+      showSnackbar(message);
+    },
+    [showSnackbar]
+  );
+
+  const {
+    collections,
+    items,
+    loading,
+    error,
+    reload,
+    createCollection,
+    deleteCollection,
+    uploadMediaImage,
+    createItem,
+    updateItem,
+    toggleFavorite,
+    softDeleteItem,
+  } = useWorkspaceData({
+    supabase,
+    user,
+    onItemSynced: handleItemSynced,
+    onNotify: handleNotify,
+  });
+
+  useEffect(() => {
+    if (!user) return;
+    const handleGlobalPaste = (e: ClipboardEvent) => {
+      if (captureOpen || collectionDialogOpen || activeItem) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const clipItems = e.clipboardData?.items;
+      if (!clipItems) return;
+      for (const entry of Array.from(clipItems)) {
+        if (entry.type.startsWith('image/')) {
+          const file = entry.getAsFile();
+          if (file) {
+            e.preventDefault();
+            setPastedImageFile(file);
+            setCaptureInitialTab('image');
+            setCaptureOpen(true);
+            return;
+          }
+        }
+      }
+    };
+
+    window.addEventListener('paste', handleGlobalPaste);
+    return () => window.removeEventListener('paste', handleGlobalPaste);
+  }, [user, captureOpen, collectionDialogOpen, activeItem]);
+
+  useEffect(() => {
+    if (!user) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (captureOpen || collectionDialogOpen || activeItem) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, captureOpen, collectionDialogOpen, activeItem]);
+
+  const collectionsById = useMemo(
+    () => new Map(collections.map((c) => [c.id, c])),
+    [collections]
+  );
+  const collectionTree = useMemo(
+    () => buildCollectionTree(collections, items),
+    [collections, items]
+  );
+  const quickCounts = useMemo(() => computeQuickCounts(items), [items]);
+  const tagStats = useMemo(() => computeTagStats(items), [items]);
+
+  const scopedItems = useMemo(
+    () =>
+      filterItems(items, collections, {
+        quickFilter,
+        collectionId: selectedCollectionId,
+        selectedTags,
+        searchQuery,
+      }),
+    [items, collections, quickFilter, selectedCollectionId, selectedTags, searchQuery]
+  );
+
+  const filteredItems = useMemo(
+    () =>
+      typeFilter === 'all'
+        ? scopedItems
+        : scopedItems.filter((item) => item.type === typeFilter),
+    [scopedItems, typeFilter]
+  );
+
+  const activeHeading = useMemo(() => {
+    if (selectedCollectionId) {
+      return collectionsById.get(selectedCollectionId)?.name ?? 'Collection';
+    }
+    if (quickFilter === 'favorites') return 'Favorites';
+    if (quickFilter === 'unsorted') return 'Unsorted';
+    return 'All Items';
+  }, [selectedCollectionId, collectionsById, quickFilter]);
+
+  function handleSelectQuickFilter(filter: QuickFilter) {
+    setSelectedCollectionId(null);
+    setQuickFilter(filter);
+  }
+
+  function handleSelectCollection(colId: string) {
+    setQuickFilter(null);
+    setSelectedCollectionId(colId);
+  }
+
+  function handleToggleTag(tag: string) {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }
+
+  function openCaptureModal() {
+    setPastedImageFile(null);
+    setCaptureInitialTab(typeFilter === 'all' ? 'link' : typeFilter);
+    setCaptureOpen(true);
+  }
+
+  async function handleSignOut() {
+    try {
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+    } catch (err) {
+      showSnackbar(err instanceof Error ? err.message : 'Unable to sign out cleanly.');
+    } finally {
+      setUser(null);
+    }
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 text-sm text-[var(--text-secondary)]"
+        >
+          <Loader2
+            className="w-4 h-4 animate-spin text-[var(--accent)]"
+            aria-hidden="true"
+          />
+          <span>Loading workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthScreen
+        supabase={supabase}
+        isSupabaseConfigured={isSupabaseConfigured}
+        configError={supabaseConfigError}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+      />
+    );
+  }
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() || selectedTags.length > 0 || typeFilter !== 'all'
+  );
+
+  const typeTabs: { id: TypeFilter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'link', label: 'Links' },
+    { id: 'image', label: 'Images' },
+    { id: 'note', label: 'Notes' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--cta-bg)] focus:text-[var(--cta-fg)] text-sm font-medium"
+      >
+        Skip to main content
+      </a>
+
+      <NavigationDrawer
+        collapsed={drawerCollapsed}
+        mobileOpen={mobileDrawerOpen}
+        onCloseMobile={() => setMobileDrawerOpen(false)}
+        onToggleCollapse={() => setDrawerCollapsed((prev) => !prev)}
+        quickFilter={quickFilter}
+        selectedCollectionId={selectedCollectionId}
+        selectedTags={selectedTags}
+        quickCounts={quickCounts}
+        collectionTree={collectionTree}
+        tagStats={tagStats}
+        user={user}
+        theme={theme}
+        onSelectQuickFilter={handleSelectQuickFilter}
+        onSelectCollection={handleSelectCollection}
+        onToggleTag={handleToggleTag}
+        onOpenNewCollection={(parentId = null) => {
+          setCollectionDialogParentId(parentId);
+          setCollectionDialogOpen(true);
+        }}
+        onDeleteCollection={async (colId) => {
+          try {
+            await deleteCollection(colId);
+            if (selectedCollectionId === colId) {
+              setSelectedCollectionId(null);
+              setQuickFilter('all');
+            }
+          } catch (err) {
+            showSnackbar(
+              err instanceof Error ? err.message : 'Unable to delete collection.'
+            );
+          }
+        }}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onSignOut={() => void handleSignOut()}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <TopAppBar
+          searchInputRef={searchInputRef}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          theme={theme}
+          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+          onOpenCapture={openCaptureModal}
+        />
+
+        <main id="main-content" className="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-16">
+          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <h1 className="studio-heading-md text-[var(--text-primary)]">
+                  {activeHeading}
+                </h1>
+                <span
+                  data-testid="visible-item-count"
+                  className="font-mono-code text-xs tabular-nums text-[var(--text-muted)]"
+                >
+                  {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
+                </span>
+              </div>
+
+              {selectedTags.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-xs text-[var(--text-muted)]">Tags:</span>
+                  {selectedTags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => handleToggleTag(tag)}
+                      aria-label={`Remove tag filter ${tag}`}
+                      className="min-h-[36px] sm:min-h-[26px] px-2 rounded-md bg-[var(--accent-soft)] text-[var(--accent-soft-fg)] border border-[var(--accent)]/35 text-xs font-medium inline-flex items-center gap-1 ui-transition"
+                    >
+                      <span>#{tag}</span>
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div
+                role="tablist"
+                aria-label="Filter by item type"
+                className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
+              >
+                {typeTabs.map((tab) => {
+                  const active = typeFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setTypeFilter(tab.id)}
+                      className={`min-h-[44px] sm:min-h-[30px] px-3.5 sm:px-3 rounded-md text-xs font-medium ui-transition whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
+                          : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedTags([]);
+                    setTypeFilter('all');
+                  }}
+                  className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition whitespace-nowrap"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="space-y-4" role="status" aria-live="polite">
+              <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                <Loader2
+                  className="w-4 h-4 animate-spin text-[var(--accent)]"
+                  aria-hidden="true"
+                />
+                <span>Loading your bookmarks and collections...</span>
+              </div>
+              <div
+                aria-hidden="true"
+                className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
+              >
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-hidden"
+                  >
+                    <div className="aspect-[16/10] bg-[var(--bg-subtle)] border-b border-[var(--border-subtle)]" />
+                    <div className="p-3.5 space-y-2">
+                      <div className="h-4 w-3/4 rounded bg-[var(--bg-subtle)]" />
+                      <div className="h-3 w-1/2 rounded bg-[var(--bg-subtle)]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : error ? (
+            <div
+              role="alert"
+              className="rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] p-5 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div>
+                <h2 className="text-sm font-semibold">Unable to load items</h2>
+                <p className="text-sm mt-1">{error}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void reload()}
+                className="min-h-[44px] sm:min-h-[38px] px-4 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center gap-2 ui-transition"
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>Retry</span>
+              </button>
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] py-14 px-6 text-center max-w-lg mx-auto mt-8 space-y-4">
+              <div className="w-11 h-11 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center justify-center mx-auto">
+                <Bookmark className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="studio-heading-md text-[var(--text-primary)]">
+                  {hasActiveFilters ? 'No matching items' : 'Nothing saved here yet'}
+                </h2>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {hasActiveFilters
+                    ? 'Try clearing your search query, item type tab, or selected tags.'
+                    : 'Capture a bookmark URL, paste an image from your clipboard, or write a quick reference note.'}
+                </p>
+              </div>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedTags([]);
+                    setTypeFilter('all');
+                  }}
+                  className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm font-medium hover:bg-[var(--bg-hover)] ui-transition"
+                >
+                  Clear filters
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openCaptureModal}
+                  className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center gap-2 ui-transition"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Capture first item</span>
+                </button>
+              )}
+            </div>
+          ) : viewMode === 'grid' ? (
+            <MasonryGrid
+              items={filteredItems}
+              collectionsById={collectionsById}
+              onSelectItem={setActiveItem}
+              onToggleFavorite={(item) => {
+                void toggleFavorite(item).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to update favorite.'
+                  );
+                });
+              }}
+              onDeleteItem={(id) => {
+                void softDeleteItem(id).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to delete item.'
+                  );
+                });
+              }}
+              onTagClick={handleToggleTag}
+            />
+          ) : (
+            <CompactListView
+              items={filteredItems}
+              collectionsById={collectionsById}
+              onSelectItem={setActiveItem}
+              onToggleFavorite={(item) => {
+                void toggleFavorite(item).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to update favorite.'
+                  );
+                });
+              }}
+              onDeleteItem={(id) => {
+                void softDeleteItem(id).catch((err) => {
+                  showSnackbar(
+                    err instanceof Error ? err.message : 'Unable to delete item.'
+                  );
+                });
+              }}
+            />
+          )}
+        </main>
+      </div>
+
+      {captureOpen && (
+        <Suspense fallback={null}>
+          <CaptureDialog
+            open={captureOpen}
+            initialTab={captureInitialTab}
+            initialPastedFile={pastedImageFile}
+            defaultCollectionId={selectedCollectionId}
+            collections={collections}
+            existingItems={items}
+            onClose={() => {
+              setCaptureOpen(false);
+              setPastedImageFile(null);
+            }}
+            onInspectExisting={(existing) => setActiveItem(existing)}
+            onUploadImage={uploadMediaImage}
+            onCreateItem={createItem}
+          />
+        </Suspense>
+      )}
+
+      {collectionDialogOpen && (
+        <Suspense fallback={null}>
+          <CollectionDialog
+            open={collectionDialogOpen}
+            collections={collections}
+            defaultParentId={collectionDialogParentId}
+            onClose={() => setCollectionDialogOpen(false)}
+            onCreateCollection={createCollection}
+          />
+        </Suspense>
+      )}
+
+      {activeItem && (
+        <Suspense fallback={null}>
+          <ItemDetailDialog
+            item={activeItem}
+            collections={collections}
+            onClose={() => setActiveItem(null)}
+            onUpdate={updateItem}
+            onDelete={softDeleteItem}
+          />
+        </Suspense>
+      )}
+
+      <Snackbar snackbar={snackbar} onDismiss={() => setSnackbar(null)} />
+    </div>
+  );
+}

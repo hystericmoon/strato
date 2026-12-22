@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Find in Strato</title>
+    <link rel="stylesheet" href="../../assets/base.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="panel-header">
+      <div class="brand">
+        <img src="/icons/tile.svg" alt="" />
+        <h1>Strato</h1>
+      </div>
+      <a id="libraryLink" class="btn btn-text" target="_blank" rel="noreferrer" hidden>Open library</a>
+    </header>
+
+    <main id="main" aria-busy="true">
+      <div id="listView">
+        <div id="search" class="search" role="search">
+          <label for="searchInput" class="sr-only">Search your library</label>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input id="searchInput" type="search" class="input" placeholder="Describe what you remember" maxlength="200" autocomplete="off" />
+          <button id="clearSearchBtn" type="button" class="icon-btn" aria-label="Clear search" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="refreshNotice" class="notice refresh-notice" hidden>
+          <span>Couldn&rsquo;t refresh. Showing what was loaded earlier.</span>
+          <button id="refreshBtn" type="button" class="btn btn-text">Try again</button>
+        </div>
+
+        <div id="filters" hidden>
+          <div class="filter-row">
+            <button id="filtersBtn" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="filterPanel">Filters</button>
+            <button id="resetBtn" type="button" class="btn btn-text" hidden>Reset filters</button>
+          </div>
+          <ul id="activeFilters" class="active-filters" role="list" aria-label="Active filters" hidden></ul>
+          <div id="filterPanel" class="filter-panel" hidden></div>
+        </div>
+
+        <div id="countRow" class="count-row" hidden>
+          <p id="count" role="status"></p>
+          <span id="bestMatch" hidden>Best match first</span>
+        </div>
+
+        <section id="resultsSection" aria-labelledby="resultsHeading" hidden>
+          <h2 id="resultsHeading" class="sr-only">Results</h2>
+          <ul id="results" class="grid" role="list"></ul>
+          <button id="moreBtn" type="button" class="btn btn-secondary btn-lg" hidden>Show more</button>
+        </section>
+
+        <div id="loading">
+          <p class="muted">Loading your references&hellip;</p>
+          <div class="grid" aria-hidden="true">
+            <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+          </div>
+        </div>
+
+        <section id="stateView" class="card state-card" hidden>
+          <h2 id="stateTitle"></h2>
+          <p id="stateText" class="muted"></p>
+          <button id="stateBtn" type="button" class="btn" hidden></button>
+        </section>
+      </div>
+
+      <article id="detailView" aria-labelledby="detailTitle" hidden>
+        <button id="backBtn" type="button" class="btn btn-secondary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          Back to results
+        </button>
+        <div id="detailBody"></div>
+      </article>
+    </main>
+
+    <p id="announcer" class="sr-only" role="status"></p>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

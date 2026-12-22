@@ -4,11 +4,14 @@ import {
   NO_FIND_CRITERIA,
   SAVE_COPY,
   SCRAPE_FUNCTION,
+  availableFacets,
   buildCollectionTree,
   computeQuickCounts,
   computeTagStats,
   filterItems,
+  parseFindParams,
   parseSearch,
+  withFindParams,
   type FindCriteria,
   type Item,
   type ItemType,
@@ -16,8 +19,6 @@ import {
   type ScrapeResult,
 } from '@strato/shared';
 import { parseItemParam, stripItemParam } from './lib/deepLink';
-import { availableFacets } from './lib/findIndex';
-import { parseFindParams, withFindParams } from './lib/findUrl';
 import { initSupabase, type StratoClient } from './lib/supabase';
 import type { AppUser, ThemeMode, ViewMode } from './types/ui';
 import { useWorkspaceData } from './hooks/useWorkspaceData';

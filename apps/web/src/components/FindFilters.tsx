@@ -4,24 +4,11 @@ import {
   COLOR_FAMILIES,
   PATTERNS,
   PLATFORMS,
+  SWATCHES,
   type ColorFamily,
+  type Facets,
   type FindCriteria,
 } from '@strato/shared';
-import type { Facets } from '../lib/findIndex';
-
-/** The colour each family is shown as. Data, not theme: the same in light and dark. */
-export const SWATCHES: Record<ColorFamily, { name: string; hex: string; check: string }> = {
-  red: { name: 'Red', hex: '#dc2626', check: '#ffffff' },
-  orange: { name: 'Orange', hex: '#c2410c', check: '#ffffff' },
-  yellow: { name: 'Yellow', hex: '#d9a21b', check: '#18181b' },
-  green: { name: 'Green', hex: '#15803d', check: '#ffffff' },
-  teal: { name: 'Teal', hex: '#0f766e', check: '#ffffff' },
-  blue: { name: 'Blue', hex: '#1d4ed8', check: '#ffffff' },
-  violet: { name: 'Violet', hex: '#6d28d9', check: '#ffffff' },
-  pink: { name: 'Pink', hex: '#be185d', check: '#ffffff' },
-  black: { name: 'Black', hex: '#18181b', check: '#ffffff' },
-  white: { name: 'White', hex: '#f4f4f5', check: '#18181b' },
-};
 
 interface FindChipProps {
   label: string;

@@ -1,7 +1,7 @@
 import { useId } from 'react';
-import { MAX_PATTERNS, PATTERNS, PLATFORMS, itemColors, type Item } from '@strato/shared';
+import { MAX_PATTERNS, PATTERNS, PLATFORMS, SWATCHES, itemColors, type Item } from '@strato/shared';
 import { showsSuggestion, type FindDraft } from '../lib/findSave';
-import { FindChip, FindGroup, SWATCHES } from './FindFilters';
+import { FindChip, FindGroup } from './FindFilters';
 
 const SUGGESTED = 'Suggested from the title, note, tags and link. Save to keep.';
 

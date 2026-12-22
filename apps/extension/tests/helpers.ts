@@ -160,6 +160,18 @@ export class FakeApi implements StratoApi {
   async uploadMedia(path: string, blob: Blob, contentType: string) {
     this.log('uploadMedia', path, blob.size, contentType);
   }
+  async fetchItemsPage(afterRev: number, limit: number) {
+    this.log('fetchItemsPage', afterRev, limit);
+    return this.items.filter((i) => !i.deleted_at && i.rev > afterRev).sort((a, b) => a.rev - b.rev).slice(0, limit);
+  }
+  async fetchCollectionsPage(afterRev: number, limit: number) {
+    this.log('fetchCollectionsPage', afterRev, limit);
+    return this.collections.filter((c) => !c.deleted_at && c.rev > afterRev).sort((a, b) => a.rev - b.rev).slice(0, limit);
+  }
+  async signMediaUrls(paths: string[]) {
+    this.log('signMediaUrls', paths);
+    return Object.fromEntries(paths.map((p) => [p, `https://signed.test/${p}`]));
+  }
 }
 
 export function setup(): { ctx: SyncContext; api: FakeApi; bm: FakeBookmarks } {

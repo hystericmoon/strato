@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { MEDIA_BUCKET, type Database } from '@strato/shared';
+import { MEDIA_BUCKET, SIGNED_URL_TTL_SECONDS, type Database } from '@strato/shared';
 import { browser } from 'wxt/browser';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from './env';
+import type { LibraryApi } from './library';
 import { STORAGE_KEYS } from './storage';
 import type { SessionSummary, StratoApi } from './types';
 
@@ -46,7 +47,7 @@ function check(res: { error: { message: string } | null }): void {
   if (res.error) throw new Error(res.error.message);
 }
 
-export interface SupabaseApi extends StratoApi {
+export interface SupabaseApi extends StratoApi, LibraryApi {
   signIn(email: string, password: string): Promise<SessionSummary>;
   signOut(): Promise<void>;
   getSession(): Promise<SessionSummary | null>;
@@ -126,6 +127,20 @@ export function createStratoApi(client: StratoClient): SupabaseApi {
     },
     async uploadMedia(path, blob, contentType) {
       check(await client.storage.from(MEDIA_BUCKET).upload(path, blob, { contentType, upsert: false }));
+    },
+    async fetchItemsPage(afterRev, limit) {
+      return unwrap(
+        await client.from('items').select('*').is('deleted_at', null).gt('rev', afterRev).order('rev', { ascending: true }).limit(limit),
+      );
+    },
+    async fetchCollectionsPage(afterRev, limit) {
+      return unwrap(
+        await client.from('collections').select('*').is('deleted_at', null).gt('rev', afterRev).order('rev', { ascending: true }).limit(limit),
+      );
+    },
+    async signMediaUrls(paths) {
+      const rows = unwrap(await client.storage.from(MEDIA_BUCKET).createSignedUrls(paths, SIGNED_URL_TTL_SECONDS));
+      return Object.fromEntries(rows.flatMap((row) => (row.path && row.signedUrl ? [[row.path, row.signedUrl]] : [])));
     },
   };
   return api;

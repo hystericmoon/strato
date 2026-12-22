@@ -5,6 +5,8 @@ export const STORAGE_KEYS = {
   STATE: 'strato_state',
   LOCK: 'strato_lock',
   AUTH: 'strato_auth',
+  /** Touched after a save, so an open Find panel reloads. */
+  LIBRARY_CHANGED: 'strato_library_changed',
 } as const;
 
 export const LOCK_TTL_MS = 120_000;
@@ -136,6 +138,10 @@ export function createStorage(area: Area = browser.storage.local, bootId: string
     await area.set({ [STORAGE_KEYS.STATE]: { ...DEFAULT_SYNC_STATE } });
   }
 
+  async function markLibraryChanged(): Promise<void> {
+    await area.set({ [STORAGE_KEYS.LIBRARY_CHANGED]: crypto.randomUUID() });
+  }
+
   /**
    * Cross-context lock with TTL. Not truly atomic (storage has no CAS), so after
    * writing we read back and only win if our token is the one that stuck.
@@ -155,7 +161,7 @@ export function createStorage(area: Area = browser.storage.local, bootId: string
     if (current?.token === token) await area.remove(STORAGE_KEYS.LOCK);
   }
 
-  return { getConfig, setConfig, getSyncState, setSyncState, resetSyncState, acquireLock, releaseLock };
+  return { getConfig, setConfig, getSyncState, setSyncState, resetSyncState, markLibraryChanged, acquireLock, releaseLock };
 }
 
 export type Storage = ReturnType<typeof createStorage>;

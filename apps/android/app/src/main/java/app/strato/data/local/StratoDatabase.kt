@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CollectionEntity::class, CaptureItemEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class StratoDatabase : RoomDatabase() {
@@ -117,6 +117,13 @@ abstract class StratoDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: add items.note. Existing rows, including unsynced captures, are untouched. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `capture_items` ADD COLUMN `note` TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: StratoDatabase? = null
 
@@ -126,7 +133,7 @@ abstract class StratoDatabase : RoomDatabase() {
                     context.applicationContext,
                     StratoDatabase::class.java,
                     DB_FILE_NAME
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
         }
     }

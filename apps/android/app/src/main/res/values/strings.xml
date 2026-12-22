@@ -1,10 +1,31 @@
 <resources>
     <string name="app_name">Strato</string>
     <string name="share_activity_label">Save to Strato</string>
-    <string name="notification_channel_bubble_name">Floating Capture Bubble</string>
-    <string name="notification_channel_bubble_desc">Keeps the right-edge quick capture bubble active across apps</string>
+    <string name="notification_channel_bubble_name">Floating Save Bubble</string>
+    <string name="notification_channel_bubble_desc">Keeps the right-edge save bubble active across apps</string>
     <string name="notification_bubble_title">Strato Bubble Active</string>
     <string name="notification_bubble_text">Tap the right-edge pill anytime to save links, notes, or images.</string>
     <string name="notification_action_open">Open Vault</string>
     <string name="notification_action_stop">Stop Bubble</string>
+
+    <!-- Save sheet. Mirrors SAVE_COPY in packages/shared/src/models.ts. -->
+    <string name="save_sheet_heading">Save reference</string>
+    <string name="save_sheet_title">Title</string>
+    <string name="save_sheet_note">Why are you saving this?</string>
+    <string name="save_sheet_collection">Collection</string>
+    <string name="save_sheet_inbox">Inbox</string>
+    <string name="save_sheet_tags">Tags</string>
+    <string name="save_sheet_tags_hint">Separate with commas</string>
+    <string name="save_sheet_save">Save</string>
+    <string name="save_sheet_saving">Saving…</string>
+    <string name="save_sheet_saved">Saved to Strato</string>
+    <!-- Android-only save sheet strings. -->
+    <string name="save_sheet_content">Link or note</string>
+    <string name="save_sheet_paste">Paste</string>
+    <string name="save_sheet_photo">Photo</string>
+    <string name="save_sheet_clear">Clear</string>
+    <string name="save_sheet_close">Close</string>
+    <string name="save_sheet_image_preview">Image preview</string>
+    <string name="save_sheet_remove_image">Remove image</string>
+    <string name="save_sheet_remove_tag">Remove tag %1$s</string>
 </resources>

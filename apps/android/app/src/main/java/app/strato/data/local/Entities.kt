@@ -23,6 +23,16 @@ const val SOURCE_ANDROID = "android"
 
 const val MAX_TAGS = 50
 
+const val MAX_NOTE_LENGTH = 2000
+
+/** items.note: trimmed, blank is null, at most [MAX_NOTE_LENGTH] without splitting a surrogate pair. */
+fun normalizeNote(input: String?): String? {
+    val trimmed = input?.trim().orEmpty()
+    val capped = trimmed.take(MAX_NOTE_LENGTH)
+    val safe = if (capped.lastOrNull()?.isHighSurrogate() == true) capped.dropLast(1) else capped
+    return safe.ifEmpty { null }
+}
+
 /**
  * Normalizes user tag input: split on commas only (spaces are allowed inside a tag), trim,
  * drop a leading '#', drop empties, de-duplicate (case-sensitive, first wins), cap at [MAX_TAGS].
@@ -72,6 +82,8 @@ data class CaptureItemEntity(
     val titleIsAuto: Boolean = false,
     val url: String? = null,
     val description: String? = null,
+    /** items.note: why the user saved this, in their own words. */
+    val note: String? = null,
     val localImagePath: String? = null,
     val imageUrl: String? = null,
     val mediaPath: String? = null,
@@ -87,4 +99,9 @@ data class CaptureItemEntity(
 ) {
     /** Tags never contain commas, so the CSV round-trips exactly. */
     fun tagList(): List<String> = parseTags(tagsCsv)
+
+    /** Vault search. [query] must already be trimmed and lowercase. */
+    fun matchesQuery(query: String): Boolean =
+        query.isEmpty() ||
+            listOf(title, url, description, note, tagsCsv).any { it.orEmpty().lowercase().contains(query) }
 }

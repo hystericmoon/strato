@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.strato.R
 import app.strato.StratoApp
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CollectionEntity
@@ -89,11 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val matchesCollection = filter.selectedCollectionId == null ||
                 item.collectionId == filter.selectedCollectionId
             val matchesType = filter.selectedType == null || item.type == filter.selectedType
-            val matchesQuery = q.isEmpty() ||
-                item.title.orEmpty().lowercase().contains(q) ||
-                item.url.orEmpty().lowercase().contains(q) ||
-                item.description.orEmpty().lowercase().contains(q) ||
-                item.tagsCsv.lowercase().contains(q)
+            val matchesQuery = item.matchesQuery(q)
             matchesCollection && matchesType && matchesQuery
         }
     }.stateIn(
@@ -180,6 +177,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         imageUri: Uri?,
         collectionId: String?,
         tagsInput: String,
+        note: String,
         onComplete: (Result<CaptureItemEntity>) -> Unit
     ) {
         viewModelScope.launch {
@@ -187,10 +185,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 rawTextOrUrl = textOrUrl,
                 imageUri = imageUri,
                 collectionId = collectionId,
-                tagsInput = tagsInput
+                tagsInput = tagsInput,
+                note = note
             )
             result.onSuccess {
-                _snackbarMessages.tryEmit("Saved to Vault — syncing in background")
+                _snackbarMessages.tryEmit(app.getString(R.string.save_sheet_saved))
             }.onFailure { err ->
                 _snackbarMessages.tryEmit(err.message ?: "Unable to save item")
             }
@@ -302,12 +301,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             settingsDataStore.setThemeMode(mode)
-        }
-    }
-
-    fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch {
-            settingsDataStore.setDynamicColor(enabled)
         }
     }
 

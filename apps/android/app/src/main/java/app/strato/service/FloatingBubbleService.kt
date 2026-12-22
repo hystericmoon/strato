@@ -90,7 +90,7 @@ import kotlin.math.roundToInt
 /**
  * Foreground Service hosting a draggable right-edge Material 3 bubble pill via WindowManager
  * (TYPE_APPLICATION_OVERLAY). Tapping expands an M3 elevated card (surfaceContainerHigh, 28dp)
- * with an explicit Paste button, image preview, collection FilterChips,
+ * with an explicit Paste button, image preview, a collection menu,
  * tag input, and optional Screenshot Auto-Prompt badge.
  */
 class FloatingBubbleService : Service() {
@@ -109,6 +109,7 @@ class FloatingBubbleService : Service() {
     private var draftImageUri by mutableStateOf<Uri?>(null)
     private var draftCollectionId by mutableStateOf<String?>(null)
     private var draftTags by mutableStateOf("")
+    private var draftNote by mutableStateOf("")
     private var isSaving by mutableStateOf(false)
     private var saveError by mutableStateOf<String?>(null)
     private var pendingScreenshotUri by mutableStateOf<Uri?>(null)
@@ -273,8 +274,7 @@ class FloatingBubbleService : Service() {
                 )
 
                 StratoTheme(
-                    themeMode = settings.themeMode,
-                    dynamicColor = settings.dynamicColorEnabled
+                    themeMode = settings.themeMode
                 ) {
                     if (!isExpanded) {
                         CollapsedEdgeBubble(
@@ -325,11 +325,8 @@ class FloatingBubbleService : Service() {
                                     ) { /* consume taps inside card */ }
                             ) {
                                 CaptureCardContent(
-                                    headerTitle = if (draftImageUri != null && pendingScreenshotUri != null) {
-                                        "Save Screenshot"
-                                    } else {
-                                        "Quick Capture"
-                                    },
+                                    note = draftNote,
+                                    onNoteChange = { draftNote = it },
                                     textOrUrl = draftTextOrUrl,
                                     onTextOrUrlChange = {
                                         draftTextOrUrl = it
@@ -374,6 +371,7 @@ class FloatingBubbleService : Service() {
         saveError = null
         draftTextOrUrl = ""
         draftTags = ""
+        draftNote = ""
         draftImageUri = null
 
         val readyShot = pendingScreenshotUri
@@ -446,21 +444,23 @@ class FloatingBubbleService : Service() {
                 rawTextOrUrl = draftTextOrUrl,
                 imageUri = draftImageUri,
                 collectionId = draftCollectionId,
-                tagsInput = draftTags
+                tagsInput = draftTags,
+                note = draftNote
             )
             isSaving = false
             result.onSuccess {
                 Toast.makeText(
                     this@FloatingBubbleService,
-                    "Saved to Strato queue",
+                    getString(R.string.save_sheet_saved),
                     Toast.LENGTH_SHORT
                 ).show()
                 draftTextOrUrl = ""
                 draftImageUri = null
                 draftTags = ""
+                draftNote = ""
                 collapseCaptureCard()
             }.onFailure { err ->
-                saveError = err.message ?: "Unable to save capture"
+                saveError = err.message ?: "Unable to save"
             }
         }
     }
@@ -618,7 +618,7 @@ private fun CollapsedEdgeBubble(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.BookmarkAdd,
-                    contentDescription = "Open Strato quick capture",
+                    contentDescription = "Save to Strato",
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(22.dp)
                 )

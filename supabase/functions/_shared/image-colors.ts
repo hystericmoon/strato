@@ -6,14 +6,15 @@ import { decode as decodePng } from 'npm:fast-png@8.0.0';
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { type ColorFamily, dominantColors } from './colors.ts';
 
-export const MAX_PIXELS = 4_000_000;
+/** Previews are usually 1200x630 (0.8 MP). Running out of the 256 MB would lose the metadata too. */
+export const MAX_PIXELS = 2_000_000;
 /** Progressive JPEGs have about 10 scans. Thousands of tiny ones would burn the CPU limit. */
 export const MAX_JPEG_SCANS = 32;
 /**
  * jpeg-js counts less than it really uses (about half), and the function has 256 MB.
- * Enough for 4 MP at the usual 4:2:0 subsampling, or about 3 MP at 4:4:4.
+ * Enough for any 2 MP JPEG.
  */
-const MAX_JPEG_MEMORY_MB = 64;
+const MAX_JPEG_MEMORY_MB = 48;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export interface ImageHeader {

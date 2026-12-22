@@ -18,11 +18,14 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,6 +100,11 @@ class FloatingBubbleService : Service() {
     private val closeButtonRunnable = Runnable { closeSaveButton() }
 
     private var isExpanded by mutableStateOf(false)
+
+    /** Closes the save sheet. Anything open inside the sheet registers later, so it closes first. */
+    private val sheetBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = collapseCaptureCard()
+    }
     private var draftTextOrUrl by mutableStateOf("")
     private var draftImageUri by mutableStateOf<Uri?>(null)
     private var draftCollectionId by mutableStateOf<String?>(null)
@@ -133,6 +141,7 @@ class FloatingBubbleService : Service() {
         isRunningFlow.value = true
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         overlayLifecycleOwner = OverlayLifecycleOwner().apply { performCreate() }
+        overlayLifecycleOwner.onBackPressedDispatcher.addCallback(sheetBackCallback)
 
         setupOverlayWindow()
         observeTabPosition()
@@ -227,7 +236,20 @@ class FloatingBubbleService : Service() {
             setViewTreeLifecycleOwner(overlayLifecycleOwner)
             setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
             setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
+            setViewTreeOnBackPressedDispatcherOwner(overlayLifecycleOwner)
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateGestureExclusion() }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Android 16 no longer sends the back key to apps that target it.
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        v.findOnBackInvokedDispatcher()?.let {
+                            overlayLifecycleOwner.onBackPressedDispatcher.setOnBackInvokedDispatcher(it)
+                        }
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) = Unit
+                })
+            }
         }
 
         val composeView = ComposeView(this).apply {
@@ -389,8 +411,9 @@ class FloatingBubbleService : Service() {
         }
 
         override fun onBack(): Boolean {
-            if (!isExpanded) return false
-            collapseCaptureCard()
+            val dispatcher = overlayLifecycleOwner.onBackPressedDispatcher
+            if (!dispatcher.hasEnabledCallbacks()) return false
+            dispatcher.onBackPressed()
             return true
         }
     }
@@ -544,6 +567,7 @@ class FloatingBubbleService : Service() {
         overlayView?.removeCallbacks(closeButtonRunnable)
         isButtonOpen = false
         isExpanded = true
+        sheetBackCallback.isEnabled = true
         overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -564,6 +588,7 @@ class FloatingBubbleService : Service() {
 
     private fun collapseCaptureCard() {
         isExpanded = false
+        sheetBackCallback.isEnabled = false
         saveError = null
         overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,

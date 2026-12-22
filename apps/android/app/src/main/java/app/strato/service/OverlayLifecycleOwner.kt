@@ -1,6 +1,8 @@
 package app.strato.service
 
 import android.os.Bundle
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
@@ -10,14 +12,17 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 
 /**
- * Provides Lifecycle, ViewModelStore, and SavedStateRegistry ownership for ComposeView instances
- * attached directly to WindowManager outside of an Activity.
+ * Provides Lifecycle, ViewModelStore, SavedStateRegistry and back press ownership for ComposeView
+ * instances attached directly to WindowManager outside of an Activity. Material components such as
+ * ExposedDropdownMenuBox crash without a back press owner.
  */
-class OverlayLifecycleOwner : SavedStateRegistryOwner, ViewModelStoreOwner {
+class OverlayLifecycleOwner : SavedStateRegistryOwner, ViewModelStoreOwner, OnBackPressedDispatcherOwner {
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     private val store = ViewModelStore()
+
+    override val onBackPressedDispatcher = OnBackPressedDispatcher()
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry

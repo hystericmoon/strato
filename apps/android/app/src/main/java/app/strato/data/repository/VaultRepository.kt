@@ -394,11 +394,15 @@ class VaultRepository(
         }
         if (tombstones.isNotEmpty()) captureItemDao.deleteSyncedByRemoteIds(tombstones.map { it.id })
 
+        // A push whose response was lost is on the server, but not yet linked to its local row.
+        val unsynced = captureItemDao.getUnsyncedLocalIds(live.map { it.id }).toSet()
         val now = System.currentTimeMillis()
         val mapped = live.mapNotNull { dto ->
             val existing = existingByRemote[dto.id]
             // Never overwrite a local capture that has not finished syncing.
-            if (existing != null && existing.syncStatus != SyncStatus.SYNCED) return@mapNotNull null
+            if (dto.id in unsynced || existing != null && existing.syncStatus != SyncStatus.SYNCED) {
+                return@mapNotNull null
+            }
             val type = dto.type ?: when {
                 !dto.mediaPath.isNullOrBlank() || !dto.imageUrl.isNullOrBlank() -> CaptureType.IMAGE
                 !dto.url.isNullOrBlank() -> CaptureType.LINK
@@ -411,7 +415,7 @@ class VaultRepository(
                 type = type,
                 title = dto.title?.takeIf { it.isNotBlank() }
                     ?: deriveDefaultTitle(type, dto.url, dto.description),
-                titleIsAuto = false,
+                titleIsAuto = dto.title.isNullOrBlank(),
                 url = dto.url,
                 description = dto.description,
                 note = dto.note,
@@ -420,6 +424,9 @@ class VaultRepository(
                 mediaPath = dto.mediaPath,
                 collectionId = dto.collectionId,
                 tagsCsv = dto.tags.orEmpty().joinToString(","),
+                patternsCsv = dto.patterns?.joinToString(","),
+                platform = dto.platform,
+                colorsCsv = dto.colors?.joinToString(","),
                 isFavorite = dto.isFavorite,
                 source = dto.source,
                 syncStatus = SyncStatus.SYNCED,
@@ -476,7 +483,12 @@ class VaultRepository(
 
     companion object {
         private const val TABLE_COLLECTIONS = "collections"
-        private const val TABLE_ITEMS = "items"
+
+        /**
+         * Names the items cursor. It was "items" until patterns, platform and colours were stored:
+         * a new name starts at 0, so everything already synced is pulled once more.
+         */
+        const val TABLE_ITEMS = "items_find"
         private const val PAGE_SIZE = SupabaseClient.SYNC_PAGE_SIZE
 
         /** A page title only ever replaces an automatic one, never one the user typed. */

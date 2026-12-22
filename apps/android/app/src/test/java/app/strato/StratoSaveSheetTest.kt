@@ -3,12 +3,15 @@ package app.strato
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import app.strato.data.find.IndexedItem
+import app.strato.data.find.parseSearch
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.MAX_NOTE_LENGTH
 import app.strato.data.local.normalizeNote
 import app.strato.data.remote.CreateItemRequest
 import app.strato.data.remote.SupabaseItemDto
 import app.strato.ui.theme.StratoDarkColors
+import app.strato.ui.toFindItem
 import app.strato.ui.theme.StratoLightColors
 import com.squareup.moshi.Moshi
 import org.junit.Assert.assertEquals
@@ -44,12 +47,12 @@ class StratoSaveSheetTest {
     }
 
     @Test
-    fun `vault search matches the note`() {
-        val item = CaptureItemEntity(title = "example.com", note = "Grid spacing idea")
-        assertTrue(item.matchesQuery("spacing"))
-        assertTrue(item.matchesQuery("example"))
-        assertTrue(item.matchesQuery(""))
-        assertFalse(item.matchesQuery("typography"))
+    fun `library search matches the note`() {
+        val item = IndexedItem(CaptureItemEntity(title = "example.com", note = "Grid spacing idea").toFindItem())
+        assertTrue(item.score(parseSearch("spacing")) > 0)
+        assertTrue(item.score(parseSearch("example")) > 0)
+        assertTrue(item.score(parseSearch("")) > 0)
+        assertEquals(0.0, item.score(parseSearch("typography")), 0.0)
     }
 
     @Test

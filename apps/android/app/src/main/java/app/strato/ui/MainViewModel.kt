@@ -5,15 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.strato.R
 import app.strato.StratoApp
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CollectionEntity
+import app.strato.data.find.FindCriteria
+import app.strato.data.find.NO_FIND_CRITERIA
 import app.strato.data.prefs.AppSettings
 import app.strato.data.remote.AppUpdateInfo
 import app.strato.data.remote.UpdateCheckResult
 import app.strato.service.FloatingBubbleService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -21,13 +25,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class VaultFilterState(
     val query: String = "",
     val selectedCollectionId: String? = null,
-    val selectedType: String? = null
+    val selectedType: String? = null,
+    val find: FindCriteria = NO_FIND_CRITERIA
 )
 
 data class UpdateDialogState(
@@ -38,7 +47,10 @@ data class UpdateDialogState(
     val lastCheckStatus: String? = null
 )
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(
+    application: Application,
+    private val savedState: SavedStateHandle
+) : AndroidViewModel(application) {
 
     private val app = application as StratoApp
     private val container = app.container
@@ -78,26 +90,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val isBubbleRunning: StateFlow<Boolean> = FloatingBubbleService.isRunningFlow.asStateFlow()
 
-    private val _filterState = MutableStateFlow(VaultFilterState())
+    private val _filterState = MutableStateFlow(savedState.restoreFilter())
     val filterState: StateFlow<VaultFilterState> = _filterState.asStateFlow()
 
-    val filteredItems: StateFlow<List<CaptureItemEntity>> = combine(
-        allItems,
+    private val librarySearch = LibrarySearch()
+
+    /** Computed off the main thread. While it is busy, only the newest keystroke is kept. */
+    val library: StateFlow<LibraryResults> = combine(
+        repository.itemsFlow,
+        repository.collectionsFlow,
         _filterState
-    ) { items, filter ->
-        val q = filter.query.trim().lowercase()
-        items.filter { item ->
-            val matchesCollection = filter.selectedCollectionId == null ||
-                item.collectionId == filter.selectedCollectionId
-            val matchesType = filter.selectedType == null || item.type == filter.selectedType
-            val matchesQuery = item.matchesQuery(q)
-            matchesCollection && matchesType && matchesQuery
+    ) { items, collections, filter -> Triple(items, collections, filter) }
+        .conflate()
+        .map { (items, collections, filter) -> librarySearch.run(items, collections, filter) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = LibraryResults()
+        )
+
+    init {
+        // Filters belong to the account that set them, however the session ends.
+        viewModelScope.launch {
+            repository.settingsFlow.map { it.userId }.distinctUntilChanged().collect { userId ->
+                val owner = savedState.get<String>(KEY_OWNER).orEmpty()
+                if (owner.isNotEmpty() && owner != userId) setFilter(VaultFilterState())
+                savedState[KEY_OWNER] = userId
+            }
         }
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = emptyList()
-    )
+    }
+
+    private fun setFilter(filter: VaultFilterState) {
+        _filterState.value = filter
+        savedState.saveFilter(filter)
+    }
 
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
@@ -132,15 +159,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSearchQuery(query: String) {
-        _filterState.value = _filterState.value.copy(query = query)
+        setFilter(_filterState.value.copy(query = query))
     }
 
     fun selectCollectionFilter(collectionId: String?) {
-        _filterState.value = _filterState.value.copy(selectedCollectionId = collectionId)
+        setFilter(_filterState.value.copy(selectedCollectionId = collectionId))
     }
 
     fun selectTypeFilter(type: String?) {
-        _filterState.value = _filterState.value.copy(selectedType = type)
+        setFilter(_filterState.value.copy(selectedType = type))
+    }
+
+    fun setFindCriteria(find: FindCriteria) {
+        setFilter(_filterState.value.copy(find = find))
+    }
+
+    /** Everything that narrows the results except the collection being looked at. */
+    fun clearFilters() {
+        setFilter(VaultFilterState(selectedCollectionId = _filterState.value.selectedCollectionId))
     }
 
     fun syncNow(silentIfNotSignedIn: Boolean = false) {
@@ -427,4 +463,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             downloadError = null
         )
     }
+}
+
+private const val KEY_OWNER = "library_owner"
+private const val KEY_QUERY = "library_query"
+private const val KEY_COLLECTION = "library_collection"
+private const val KEY_TYPE = "library_type"
+private const val KEY_PATTERNS = "library_patterns"
+private const val KEY_PLATFORM = "library_platform"
+private const val KEY_COLORS = "library_colors"
+
+private fun SavedStateHandle.restoreFilter() = VaultFilterState(
+    query = get<String>(KEY_QUERY).orEmpty(),
+    selectedCollectionId = get<String>(KEY_COLLECTION),
+    selectedType = get<String>(KEY_TYPE),
+    find = FindCriteria(
+        patterns = get<ArrayList<String>>(KEY_PATTERNS).orEmpty(),
+        platform = get<String>(KEY_PLATFORM),
+        colors = get<ArrayList<String>>(KEY_COLORS).orEmpty()
+    )
+)
+
+private fun SavedStateHandle.saveFilter(filter: VaultFilterState) {
+    set(KEY_QUERY, filter.query)
+    set(KEY_COLLECTION, filter.selectedCollectionId)
+    set(KEY_TYPE, filter.selectedType)
+    set(KEY_PATTERNS, ArrayList(filter.find.patterns))
+    set(KEY_PLATFORM, filter.find.platform)
+    set(KEY_COLORS, ArrayList(filter.find.colors))
 }

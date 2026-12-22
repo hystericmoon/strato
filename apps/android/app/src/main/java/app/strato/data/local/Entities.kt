@@ -93,6 +93,10 @@ data class CaptureItemEntity(
     val mediaPath: String? = null,
     val collectionId: String? = null,
     val tagsCsv: String = "",
+    /** items.patterns, items.platform and items.colors: set elsewhere, only read here. Null is "not set". */
+    val patternsCsv: String? = null,
+    val platform: String? = null,
+    val colorsCsv: String? = null,
     val isFavorite: Boolean = false,
     val source: String? = null,
     val syncStatus: String = SyncStatus.PENDING,
@@ -104,8 +108,4 @@ data class CaptureItemEntity(
     /** Tags never contain commas, so the CSV round-trips exactly. */
     fun tagList(): List<String> = parseTags(tagsCsv)
 
-    /** Vault search. [query] must already be trimmed and lowercase. */
-    fun matchesQuery(query: String): Boolean =
-        query.isEmpty() ||
-            listOf(title, url, description, note, tagsCsv).any { it.orEmpty().lowercase().contains(query) }
 }

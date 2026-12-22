@@ -81,7 +81,7 @@ fun StratoRoot(viewModel: MainViewModel) {
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val collections by viewModel.collections.collectAsStateWithLifecycle()
-    val filteredItems by viewModel.filteredItems.collectAsStateWithLifecycle()
+    val library by viewModel.library.collectAsStateWithLifecycle()
     val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
     val pendingCount by viewModel.pendingCount.collectAsStateWithLifecycle()
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
@@ -195,7 +195,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                             VaultScreen(
                                 settings = settings,
                                 collections = collections,
-                                items = filteredItems,
+                                library = library,
                                 pendingCount = pendingCount,
                                 filterState = filterState,
                                 isRefreshing = isRefreshing,
@@ -205,6 +205,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onSelectCollection = viewModel::selectCollectionFilter,
                                 onSelectType = viewModel::selectTypeFilter,
+                                onFindChange = viewModel::setFindCriteria,
+                                onClearFilters = viewModel::clearFilters,
                                 onCreateCollection = viewModel::createCollection,
                                 onOpenUrl = viewModel::openExternalUrl,
                                 onRetryItem = viewModel::retryItem,

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [CollectionEntity::class, CaptureItemEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class StratoDatabase : RoomDatabase() {
@@ -124,6 +124,19 @@ abstract class StratoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v3 -> v4: add items.patterns, platform and colors. Also, a synced row's title is no longer
+         * marked as derived: from now on that mark means the server has no title for it.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `capture_items` ADD COLUMN `patternsCsv` TEXT")
+                db.execSQL("ALTER TABLE `capture_items` ADD COLUMN `platform` TEXT")
+                db.execSQL("ALTER TABLE `capture_items` ADD COLUMN `colorsCsv` TEXT")
+                db.execSQL("UPDATE `capture_items` SET titleIsAuto = 0 WHERE syncStatus = 'SYNCED'")
+            }
+        }
+
         @Volatile
         private var INSTANCE: StratoDatabase? = null
 
@@ -133,7 +146,7 @@ abstract class StratoDatabase : RoomDatabase() {
                     context.applicationContext,
                     StratoDatabase::class.java,
                     DB_FILE_NAME
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
         }
     }

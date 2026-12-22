@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import type { Collection } from '@strato/shared';
 import type { CreateCollectionInput } from '../types/ui';
@@ -7,6 +7,8 @@ import {
   COLLECTION_ICON_OPTIONS,
   CollectionIcon,
 } from './CollectionIcon';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { ModalDialog } from './ModalDialog';
 
 interface CollectionDialogProps {
   open: boolean;
@@ -29,6 +31,9 @@ export function CollectionDialog({
   const [color, setColor] = useState<string>(COLLECTION_COLOR_OPTIONS[0].hex);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [nameInvalid, setNameInvalid] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const mounted = useMountedRef();
 
   useEffect(() => {
     if (!open) return;
@@ -40,21 +45,15 @@ export function CollectionDialog({
     setErrorMessage(null);
   }, [open, defaultParentId]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMessage(null);
+    setNameInvalid(false);
 
     if (!name.trim()) {
       setErrorMessage('Enter a collection name.');
+      setNameInvalid(true);
+      nameRef.current?.focus();
       return;
     }
 
@@ -66,7 +65,7 @@ export function CollectionDialog({
         icon,
         color,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to create collection.');
     } finally {
@@ -76,21 +75,20 @@ export function CollectionDialog({
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close new collection dialog"
-        onClick={onClose}
-        className="fixed inset-0 bg-[var(--scrim)] !cursor-default"
-      />
+  const dirty =
+    name !== '' ||
+    parentId !== (defaultParentId ?? '') ||
+    icon !== 'folder' ||
+    color !== COLLECTION_COLOR_OPTIONS[0].hex;
 
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="collection-dialog-title"
-        className="relative z-10 w-full max-w-md rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)] p-6 sm:p-7 shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)]"
-      >
+  return (
+    <ModalDialog
+      onClose={onClose}
+      dirty={dirty}
+      labelledBy="collection-dialog-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto"
+    >
+      <div className="p-6 sm:p-7">
         <div className="flex items-center justify-between gap-3 mb-5">
           <h2 id="collection-dialog-title" className="studio-heading-md">
             New collection
@@ -98,7 +96,7 @@ export function CollectionDialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label="Close new collection dialog"
             className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -114,9 +112,13 @@ export function CollectionDialog({
               Collection name
             </label>
             <input
+              ref={nameRef}
               id="collection-name"
               type="text"
-              autoFocus
+              data-autofocus
+              autoComplete="off"
+              aria-invalid={nameInvalid ? true : undefined}
+              aria-describedby={nameInvalid ? 'collection-error' : undefined}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Print Monographs"
@@ -203,6 +205,7 @@ export function CollectionDialog({
 
           {errorMessage && (
             <div
+              id="collection-error"
               role="alert"
               className="rounded-lg px-3.5 py-2.5 bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] text-sm"
             >
@@ -228,6 +231,6 @@ export function CollectionDialog({
           </div>
         </form>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

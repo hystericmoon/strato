@@ -6,6 +6,7 @@ import {
   type ClipboardEvent,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
 } from 'react';
 import {
   AlertTriangle,
@@ -34,6 +35,16 @@ import {
   type ScrapeResult,
 } from '@strato/shared';
 import type { CreateItemInput } from '../types/ui';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { ModalDialog } from './ModalDialog';
+
+type FieldError = 'url' | 'title' | 'image' | null;
+
+const CAPTURE_TABS = [
+  { id: 'link', label: 'Link', icon: Link2 },
+  { id: 'image', label: 'Image', icon: ImageIcon },
+  { id: 'note', label: 'Note', icon: FileText },
+] as const;
 
 interface CaptureDialogProps {
   open: boolean;
@@ -82,8 +93,41 @@ export function CaptureDialog({
 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorField, setErrorField] = useState<FieldError>(null);
 
+  // A save that finishes after this dialog was dismissed must not close a newer one.
+  const mounted = useMountedRef();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const chooseImageRef = useRef<HTMLButtonElement>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  function fail(message: string, field: FieldError) {
+    setErrorMessage(message);
+    setErrorField(field);
+    // Move focus to the field the message is about.
+    const target =
+      field === 'url' ? urlRef.current : field === 'title' ? titleRef.current : chooseImageRef.current;
+    target?.focus();
+  }
+
+  function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const keys: Record<string, number> = {
+      ArrowRight: (index + 1) % CAPTURE_TABS.length,
+      ArrowLeft: (index - 1 + CAPTURE_TABS.length) % CAPTURE_TABS.length,
+      Home: 0,
+      End: CAPTURE_TABS.length - 1,
+    };
+    const next = keys[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const tab = CAPTURE_TABS[next];
+    setActiveTab(tab.id);
+    setErrorMessage(null);
+    setErrorField(null);
+    tabRefs.current[tab.id]?.focus();
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -100,6 +144,7 @@ export function CaptureDialog({
     setLastScrapedUrl('');
     setCompressedImage(null);
     setErrorMessage(null);
+    setErrorField(null);
     setSaving(false);
   }, [open, initialTab, initialPastedFile, defaultCollectionId]);
 
@@ -109,15 +154,6 @@ export function CaptureDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialPastedFile]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   const normalizedUrl = useMemo(() => normalizeUrl(rawUrl), [rawUrl]);
   const utmStripped = useMemo(() => {
@@ -186,7 +222,7 @@ export function CaptureDialog({
     }
   }
 
-  function handlePasteInDialog(e: ClipboardEvent<HTMLDivElement>) {
+  function handlePasteInDialog(e: ClipboardEvent<HTMLDialogElement>) {
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const entry of Array.from(items)) {
@@ -216,13 +252,14 @@ export function CaptureDialog({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMessage(null);
+    setErrorField(null);
 
     const parsedTags = parseTagsInput(tagsText);
     const targetCollectionId = collectionId || null;
 
     if (activeTab === 'link') {
       if (!rawUrl.trim() || !isValidHttpUrl(rawUrl)) {
-        setErrorMessage('Enter a valid URL (for example, https://21st.dev).');
+        fail('Enter a valid URL (for example, https://21st.dev).', 'url');
         return;
       }
       const cleanUrl = normalizeUrl(rawUrl);
@@ -241,7 +278,7 @@ export function CaptureDialog({
           tags: parsedTags,
           is_favorite: isFavorite,
         });
-        onClose();
+        if (mounted.current) onClose();
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Failed to save bookmark.');
       } finally {
@@ -252,7 +289,7 @@ export function CaptureDialog({
 
     if (activeTab === 'image') {
       if (!compressedImage) {
-        setErrorMessage('Select, drop, or paste an image first.');
+        fail('Select, drop, or paste an image first.', 'image');
         return;
       }
       const finalTitle = title.trim() || compressedImage.fileName.replace(/\.[^.]+$/, '');
@@ -271,7 +308,7 @@ export function CaptureDialog({
           tags: parsedTags,
           is_favorite: isFavorite,
         });
-        onClose();
+        if (mounted.current) onClose();
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Failed to upload image.');
       } finally {
@@ -281,7 +318,7 @@ export function CaptureDialog({
     }
 
     if (!title.trim()) {
-      setErrorMessage('Enter a title for your note.');
+      fail('Enter a title for your note.', 'title');
       return;
     }
 
@@ -298,7 +335,7 @@ export function CaptureDialog({
         tags: parsedTags,
         is_favorite: isFavorite,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to save note.');
     } finally {
@@ -308,24 +345,25 @@ export function CaptureDialog({
 
   if (!open) return null;
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      onPaste={handlePasteInDialog}
-    >
-      <button
-        type="button"
-        aria-label="Close capture dialog"
-        onClick={onClose}
-        className="fixed inset-0 bg-[var(--scrim)] !cursor-default"
-      />
+  const dirty =
+    rawUrl !== '' ||
+    title !== '' ||
+    description !== '' ||
+    tagsText !== '' ||
+    isFavorite ||
+    collectionId !== (defaultCollectionId ?? '') ||
+    compressing ||
+    compressedImage !== null;
 
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="capture-dialog-title"
-        className="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto studio-scroll rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)] p-6 sm:p-7 shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)]"
-      >
+  return (
+    <ModalDialog
+      onClose={onClose}
+      dirty={dirty}
+      labelledBy="capture-dialog-title"
+      onPaste={handlePasteInDialog}
+      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto studio-scroll"
+    >
+      <div className="p-6 sm:p-7">
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
             <h2 id="capture-dialog-title" className="studio-heading-md">
@@ -338,7 +376,7 @@ export function CaptureDialog({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close dialog"
+            aria-label="Close capture dialog"
             className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -350,24 +388,26 @@ export function CaptureDialog({
           aria-label="Capture type"
           className="grid grid-cols-3 p-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] gap-1 mb-5"
         >
-          {(
-            [
-              { id: 'link', label: 'Link', icon: Link2 },
-              { id: 'image', label: 'Image', icon: ImageIcon },
-              { id: 'note', label: 'Note', icon: FileText },
-            ] as const
-          ).map((tab) => {
+          {CAPTURE_TABS.map((tab, index) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                id={`capture-tab-${tab.id}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="capture-panel"
+                tabIndex={active ? 0 : -1}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
                 onClick={() => {
                   setActiveTab(tab.id);
                   setErrorMessage(null);
+                  setErrorField(null);
                 }}
                 className={`min-h-[44px] sm:min-h-[36px] rounded-md inline-flex items-center justify-center gap-2 text-sm font-medium ui-transition whitespace-nowrap ${
                   active
@@ -382,6 +422,7 @@ export function CaptureDialog({
           })}
         </div>
 
+        <div id="capture-panel" role="tabpanel" aria-labelledby={`capture-tab-${activeTab}`}>
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {activeTab === 'link' && (
             <div className="space-y-3">
@@ -394,8 +435,14 @@ export function CaptureDialog({
                 </label>
                 <div className="flex gap-2">
                   <input
+                    ref={urlRef}
                     id="capture-url"
                     type="url"
+                    data-autofocus={activeTab === 'link' ? true : undefined}
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={errorField === 'url' ? true : undefined}
+                    aria-describedby={errorField === 'url' ? 'capture-error' : undefined}
                     value={rawUrl}
                     onChange={(e) => setRawUrl(e.target.value)}
                     onBlur={() => {
@@ -431,9 +478,9 @@ export function CaptureDialog({
                   </p>
                 )}
 
-                {scrapeNote && (
-                  <p className="text-xs text-[var(--text-secondary)]">{scrapeNote}</p>
-                )}
+                <p role="status" className="text-xs text-[var(--text-secondary)] empty:hidden">
+                  {scrapeNote}
+                </p>
               </div>
 
               {duplicateItem && (
@@ -455,7 +502,7 @@ export function CaptureDialog({
                       onClose();
                       onInspectExisting(duplicateItem);
                     }}
-                    className="text-xs font-semibold underline shrink-0"
+                    className="min-h-6 px-1 text-xs font-semibold underline shrink-0"
                   >
                     View
                   </button>
@@ -503,8 +550,10 @@ export function CaptureDialog({
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
-                  aria-label="Choose image file"
-                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  hidden
+                  className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     e.currentTarget.value = '';
@@ -513,7 +562,10 @@ export function CaptureDialog({
                 />
 
                 {compressing ? (
-                  <div className="py-6 flex flex-col items-center gap-2 text-[var(--text-secondary)]">
+                  <div
+                    role="status"
+                    className="py-6 flex flex-col items-center gap-2 text-[var(--text-secondary)]"
+                  >
                     <Loader2
                       className="w-5 h-5 animate-spin text-[var(--accent)]"
                       aria-hidden="true"
@@ -539,7 +591,7 @@ export function CaptureDialog({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="font-medium text-[var(--accent)] hover:underline"
+                        className="min-h-6 px-1 font-medium text-[var(--accent)] hover:underline"
                       >
                         Replace image
                       </button>
@@ -559,8 +611,10 @@ export function CaptureDialog({
                       </p>
                     </div>
                     <button
+                      ref={chooseImageRef}
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
+                      aria-describedby={errorField === 'image' ? 'capture-error' : undefined}
                       className="min-h-[44px] sm:min-h-[38px] px-4 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm font-medium hover:bg-[var(--bg-hover)] ui-transition"
                     >
                       Choose image
@@ -579,8 +633,12 @@ export function CaptureDialog({
               Title
             </label>
             <input
+              ref={titleRef}
               id="capture-title"
               type="text"
+              data-autofocus={activeTab === 'note' ? true : undefined}
+              aria-invalid={errorField === 'title' ? true : undefined}
+              aria-describedby={errorField === 'title' ? 'capture-error' : undefined}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
@@ -658,6 +716,7 @@ export function CaptureDialog({
 
           {errorMessage && (
             <div
+              id="capture-error"
               role="alert"
               className="rounded-lg px-3.5 py-2.5 bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] text-sm"
             >
@@ -701,7 +760,8 @@ export function CaptureDialog({
             </div>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

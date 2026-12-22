@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalLink, Heart, Trash2, X } from 'lucide-react';
 import {
   getDomain,
@@ -8,6 +8,8 @@ import {
   type Item,
 } from '@strato/shared';
 import type { UpdateItemInput } from '../types/ui';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { ModalDialog } from './ModalDialog';
 
 interface ItemDetailDialogProps {
   item: Item | null;
@@ -34,9 +36,13 @@ export function ItemDetailDialog({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [titleInvalid, setTitleInvalid] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const mounted = useMountedRef();
 
   useEffect(() => {
     if (!item) return;
+    setTitleInvalid(false);
     setTitle(item.title);
     setDescription(item.description ?? '');
     setCollectionId(item.collection_id ?? '');
@@ -47,26 +53,26 @@ export function ItemDetailDialog({
     setErrorMessage(null);
   }, [item]);
 
-  useEffect(() => {
-    if (!item) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, onClose]);
-
   if (!item) return null;
 
   const safeCover = imageSrc;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
+  const dirty =
+    title !== item.title ||
+    description !== (item.description ?? '') ||
+    collectionId !== (item.collection_id ?? '') ||
+    tagsText !== (item.tags ?? []).join(', ') ||
+    isFavorite !== item.is_favorite;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     if (!item) return;
+    setTitleInvalid(false);
     if (!title.trim()) {
       setErrorMessage('Enter a title before saving.');
+      setTitleInvalid(true);
+      titleRef.current?.focus();
       return;
     }
     setSaving(true);
@@ -79,7 +85,7 @@ export function ItemDetailDialog({
         tags: parseTagsInput(tagsText),
         is_favorite: isFavorite,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Unable to save item changes.'
@@ -95,7 +101,7 @@ export function ItemDetailDialog({
     setErrorMessage(null);
     try {
       await onDelete(item.id);
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to delete item.');
     } finally {
@@ -104,20 +110,13 @@ export function ItemDetailDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close item detail"
-        onClick={onClose}
-        className="fixed inset-0 bg-[var(--scrim)] !cursor-default"
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="item-detail-title"
-        className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto studio-scroll rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] grid grid-cols-1 lg:grid-cols-12"
-      >
+    <ModalDialog
+      onClose={onClose}
+      dirty={dirty}
+      labelledBy="item-detail-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto studio-scroll"
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12">
         {safeCover && (
           <div className="lg:col-span-7 bg-[var(--bg-subtle)] border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)] flex items-center justify-center p-4 lg:p-6 lg:rounded-l-2xl overflow-hidden">
             <img
@@ -148,7 +147,7 @@ export function ItemDetailDialog({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close detail dialog"
+                aria-label="Close item detail"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition shrink-0"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -164,6 +163,7 @@ export function ItemDetailDialog({
               >
                 <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">Open {domain || 'link'}</span>
+                <span className="sr-only"> (opens in new tab)</span>
               </a>
             )}
 
@@ -176,9 +176,12 @@ export function ItemDetailDialog({
                   Title
                 </label>
                 <input
+                  ref={titleRef}
                   id="detail-title"
                   type="text"
                   required
+                  aria-invalid={titleInvalid ? true : undefined}
+                  aria-describedby={titleInvalid ? 'detail-error' : undefined}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full h-11 sm:h-10 px-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
@@ -241,6 +244,7 @@ export function ItemDetailDialog({
               </div>
               {errorMessage && (
                 <div
+                  id="detail-error"
                   role="alert"
                   className="rounded-lg px-3.5 py-2.5 bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] text-sm"
                 >
@@ -256,7 +260,8 @@ export function ItemDetailDialog({
                 type="button"
                 disabled={saving || deleting}
                 onClick={() => setIsFavorite((prev) => !prev)}
-                aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                aria-label="Favorite"
+                title="Favorite"
                 aria-pressed={isFavorite}
                 className={`w-11 h-11 sm:w-9 sm:h-9 rounded-lg border flex items-center justify-center disabled:opacity-55 ui-transition ${
                   isFavorite
@@ -301,6 +306,6 @@ export function ItemDetailDialog({
           </div>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

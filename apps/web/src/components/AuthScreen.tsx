@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { StratoClient } from '../lib/supabase';
 import { Lock, Mail, Moon, Sun } from 'lucide-react';
 import type { ThemeMode } from '../types/ui';
@@ -24,20 +24,35 @@ export function AuthScreen({
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  function clearErrors() {
+    setErrorMessage(null);
+    setEmailError(null);
+    setPasswordError(null);
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    setErrorMessage(null);
+    clearErrors();
     setInfoMessage(null);
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMessage('Enter a valid email address.');
-      return;
-    }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters.');
+    const nextEmailError =
+      !trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+        ? 'Enter a valid email address.'
+        : null;
+    const nextPasswordError =
+      password.length < 6 ? 'Password must be at least 6 characters.' : null;
+    if (nextEmailError || nextPasswordError) {
+      setEmailError(nextEmailError);
+      setPasswordError(nextPasswordError);
+      // Move focus to the first invalid field so keyboard and screen-reader users land on the problem.
+      (nextEmailError ? emailRef.current : passwordRef.current)?.focus();
       return;
     }
 
@@ -114,6 +129,7 @@ export function AuthScreen({
 
       <main
         id="auth-main"
+        tabIndex={-1}
         className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
       >
         <section className="lg:col-span-7 space-y-6">
@@ -127,12 +143,15 @@ export function AuthScreen({
             </p>
           </div>
 
-          <div className="hidden sm:block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-card)] max-w-2xl">
+          <div
+            aria-hidden="true"
+            className="hidden sm:block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-[var(--shadow-card)] max-w-2xl"
+          >
             <div className="grid grid-cols-3 gap-3 h-[340px]">
               <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                 <img
                   src={imgConcrete}
-                  alt="Board-formed concrete courtyard study"
+                  alt=""
                   width={600}
                   height={800}
                   fetchPriority="high"
@@ -144,7 +163,7 @@ export function AuthScreen({
                 <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                   <img
                     src={imgCeramic}
-                    alt="Matte stoneware ceramic vessels"
+                    alt=""
                     width={800}
                     height={600}
                     referrerPolicy="no-referrer"
@@ -154,7 +173,7 @@ export function AuthScreen({
                 <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                   <img
                     src={imgAudio}
-                    alt="Anodized aluminum rotary audio controller"
+                    alt=""
                     width={800}
                     height={600}
                     referrerPolicy="no-referrer"
@@ -165,7 +184,7 @@ export function AuthScreen({
               <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-subtle)] h-full">
                 <img
                   src={imgSwiss}
-                  alt="Swiss grid typography monograph"
+                  alt=""
                   width={600}
                   height={800}
                   referrerPolicy="no-referrer"
@@ -199,7 +218,7 @@ export function AuthScreen({
                 aria-pressed={mode === 'signin'}
                 onClick={() => {
                   setMode('signin');
-                  setErrorMessage(null);
+                  clearErrors();
                 }}
                 className={`min-h-[44px] sm:min-h-[38px] rounded-md text-sm font-medium ui-transition whitespace-nowrap ${
                   mode === 'signin'
@@ -214,7 +233,7 @@ export function AuthScreen({
                 aria-pressed={mode === 'signup'}
                 onClick={() => {
                   setMode('signup');
-                  setErrorMessage(null);
+                  clearErrors();
                 }}
                 className={`min-h-[44px] sm:min-h-[38px] rounded-md text-sm font-medium ui-transition whitespace-nowrap ${
                   mode === 'signup'
@@ -240,16 +259,25 @@ export function AuthScreen({
                     aria-hidden="true"
                   />
                   <input
+                    ref={emailRef}
                     id="auth-email"
                     type="email"
                     autoComplete="email"
+                    spellCheck={false}
                     required
+                    aria-invalid={emailError ? true : undefined}
+                    aria-describedby={emailError ? 'auth-email-error' : undefined}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@domain.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] aria-[invalid=true]:border-[var(--danger-fg)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
                   />
                 </div>
+                {emailError && (
+                  <p id="auth-email-error" className="text-sm text-[var(--danger-text)]">
+                    {emailError}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -265,16 +293,29 @@ export function AuthScreen({
                     aria-hidden="true"
                   />
                   <input
+                    ref={passwordRef}
                     id="auth-password"
                     type="password"
                     autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                     required
+                    minLength={6}
+                    aria-invalid={passwordError ? true : undefined}
+                    aria-describedby={
+                      passwordError ? 'auth-password-hint auth-password-error' : 'auth-password-hint'
+                    }
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
+                    className="w-full h-11 pl-10 pr-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] aria-[invalid=true]:border-[var(--danger-fg)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
                   />
                 </div>
+                <p id="auth-password-hint" className="text-sm text-[var(--text-secondary)]">
+                  At least 6 characters
+                </p>
+                {passwordError && (
+                  <p id="auth-password-error" className="text-sm text-[var(--danger-text)]">
+                    {passwordError}
+                  </p>
+                )}
               </div>
 
               {errorMessage && (

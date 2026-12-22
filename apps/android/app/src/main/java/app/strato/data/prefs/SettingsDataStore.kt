@@ -35,6 +35,7 @@ data class AppSettings(
     val screenshotAutoPromptEnabled: Boolean = false,
     val bubbleEnabled: Boolean = false,
     val bubbleYOffset: Int = 320,
+    val bubbleOnLeftEdge: Boolean = false,
     val themeMode: String = "system",
     val dynamicColorEnabled: Boolean = true,
     val githubReleaseEndpoint: String = "",
@@ -82,6 +83,7 @@ class SettingsDataStore(
         val SCREENSHOT_AUTO_PROMPT = booleanPreferencesKey("screenshot_auto_prompt")
         val BUBBLE_ENABLED = booleanPreferencesKey("bubble_enabled")
         val BUBBLE_Y_OFFSET = intPreferencesKey("bubble_y_offset")
+        val BUBBLE_ON_LEFT_EDGE = booleanPreferencesKey("bubble_on_left_edge")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val GITHUB_RELEASE_ENDPOINT = stringPreferencesKey("github_release_endpoint")
@@ -148,6 +150,7 @@ class SettingsDataStore(
                     screenshotAutoPromptEnabled = prefs[Keys.SCREENSHOT_AUTO_PROMPT] ?: false,
                     bubbleEnabled = prefs[Keys.BUBBLE_ENABLED] ?: false,
                     bubbleYOffset = prefs[Keys.BUBBLE_Y_OFFSET] ?: 320,
+                    bubbleOnLeftEdge = prefs[Keys.BUBBLE_ON_LEFT_EDGE] ?: false,
                     themeMode = prefs[Keys.THEME_MODE] ?: "system",
                     dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: true,
                     githubReleaseEndpoint = prefs[Keys.GITHUB_RELEASE_ENDPOINT].orEmpty(),
@@ -208,6 +211,12 @@ class SettingsDataStore(
     suspend fun setBubbleYOffset(yOffset: Int) {
         context.stratoDataStore.edit { prefs ->
             prefs[Keys.BUBBLE_Y_OFFSET] = yOffset
+        }
+    }
+
+    suspend fun setBubbleOnLeftEdge(onLeft: Boolean) {
+        context.stratoDataStore.edit { prefs ->
+            prefs[Keys.BUBBLE_ON_LEFT_EDGE] = onLeft
         }
     }
 

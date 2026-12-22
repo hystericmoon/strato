@@ -223,6 +223,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 isRefreshing = isRefreshing,
                                 bottomContentPadding = FAB_CLEARANCE,
                                 onToggleBubble = viewModel::setBubbleEnabled,
+                                onSelectTabEdge = viewModel::setBubbleOnLeftEdge,
                                 onToggleScreenshotPrompt = viewModel::setScreenshotAutoPrompt,
                                 onSyncNow = { viewModel.syncNow() },
                                 onRetryFailed = viewModel::retryFailedQueue,

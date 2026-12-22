@@ -1,5 +1,6 @@
 package app.strato.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,50 +9,34 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Point
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,10 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -83,12 +67,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Foreground Service hosting a draggable right-edge bubble pill via WindowManager
-* (TYPE_APPLICATION_OVERLAY). Tapping expands the shared save sheet with an explicit Paste button, image preview, a collection menu,
- * tag input, and optional Screenshot Auto-Prompt badge.
+ * Foreground Service hosting the edge tab via WindowManager (TYPE_APPLICATION_OVERLAY). The tab
+ * opens into a Save button, which opens the shared save sheet with an explicit Paste button, image
+ * preview, a collection menu and tag input. It can also offer a freshly taken screenshot.
  */
 class FloatingBubbleService : Service() {
 
@@ -96,10 +82,19 @@ class FloatingBubbleService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayLifecycleOwner: OverlayLifecycleOwner
     private lateinit var layoutParams: WindowManager.LayoutParams
-    private var overlayView: View? = null
+    private var overlayView: EdgeTabTouchLayout? = null
     private var overlayComposeView: ComposeView? = null
     private var screenshotObserver: ScreenshotObserver? = null
-    private var collapsedBubbleY: Int = 320
+
+    /** The user's chosen height. The window shows it clamped to the current screen. */
+    private var preferredY: Int = 320
+    private var dragStartY = 0
+    private var dragging = false
+    private var onLeftEdge by mutableStateOf(false)
+    private var isButtonOpen by mutableStateOf(false)
+    private var stretchWidth by mutableStateOf<Dp?>(null)
+    private var defaultFitInsetsSides = 0
+    private val closeButtonRunnable = Runnable { closeSaveButton() }
 
     private var isExpanded by mutableStateOf(false)
     private var draftTextOrUrl by mutableStateOf("")
@@ -140,6 +135,7 @@ class FloatingBubbleService : Service() {
         overlayLifecycleOwner = OverlayLifecycleOwner().apply { performCreate() }
 
         setupOverlayWindow()
+        observeTabPosition()
         observeSettingsForScreenshots()
     }
 
@@ -159,6 +155,7 @@ class FloatingBubbleService : Service() {
         isRunningFlow.value = false
         screenshotObserver?.stop()
         overlayView?.let { view ->
+            view.removeCallbacks(closeButtonRunnable)
             runCatching { windowManager.removeView(view) }
         }
         overlayView = null
@@ -168,6 +165,12 @@ class FloatingBubbleService : Service() {
         }
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Rotation changes the screen height, so the tab is clamped again.
+        if (overlayView != null && !isExpanded) placeCollapsedWindow()
     }
 
     private fun startForegroundSafely() {
@@ -215,36 +218,16 @@ class FloatingBubbleService : Service() {
             overlayType,
             collapsedFlags(),
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 0
-            y = collapsedBubbleY
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            defaultFitInsetsSides = layoutParams.fitInsetsSides
         }
 
-        serviceScope.launch {
-            val savedY = appContainer.settingsDataStore.currentSettings().bubbleYOffset
-            collapsedBubbleY = savedY.coerceIn(80, 1400)
-            if (!isExpanded) {
-                layoutParams.y = collapsedBubbleY
-                overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
-            }
-        }
-
-        val containerView = object : FrameLayout(this) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (isExpanded &&
-                    event.keyCode == KeyEvent.KEYCODE_BACK &&
-                    event.action == KeyEvent.ACTION_UP
-                ) {
-                    collapseCaptureCard()
-                    return true
-                }
-                return super.dispatchKeyEvent(event)
-            }
-        }.apply {
+        val containerView = EdgeTabTouchLayout(this, touchListener).apply {
             setViewTreeLifecycleOwner(overlayLifecycleOwner)
             setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
             setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateGestureExclusion() }
         }
 
         val composeView = ComposeView(this).apply {
@@ -252,14 +235,6 @@ class FloatingBubbleService : Service() {
             setViewTreeViewModelStoreOwner(overlayLifecycleOwner)
             setViewTreeSavedStateRegistryOwner(overlayLifecycleOwner)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setOnTouchListener { _, event ->
-                if (isExpanded && event.action == MotionEvent.ACTION_OUTSIDE) {
-                    collapseCaptureCard()
-                    true
-                } else {
-                    false
-                }
-            }
             setContent {
                 val settings by appContainer.settingsDataStore.settingsFlow.collectAsState(
                     initial = app.strato.data.prefs.AppSettings()
@@ -274,28 +249,24 @@ class FloatingBubbleService : Service() {
                 StratoTheme(
                     themeMode = settings.themeMode
                 ) {
-                    if (!isExpanded) {
-                        CollapsedEdgeBubble(
+                    if (!isExpanded && !isButtonOpen) {
+                        EdgeTab(
                             pendingSyncCount = pendingCount,
                             hasReadyScreenshot = pendingScreenshotUri != null,
-                            onTapBubble = { openCaptureCard(usePendingScreenshot = pendingScreenshotUri != null) },
-                            onDismissScreenshotBadge = { pendingScreenshotUri = null },
-                            onDragVertically = { deltaY ->
-                                val maxY = (resources.displayMetrics.heightPixels - 220).coerceAtLeast(200)
-                                val params = this@FloatingBubbleService.layoutParams
-                                val nextY = (params.y + deltaY.roundToInt()).coerceIn(80, maxY)
-                                collapsedBubbleY = nextY
-                                params.y = nextY
-                                overlayView?.let { v ->
-                                    runCatching { windowManager.updateViewLayout(v, params) }
-                                }
-                            },
-                            onDragEnd = {
-                                val finalY = collapsedBubbleY
-                                serviceScope.launch {
-                                    appContainer.settingsDataStore.setBubbleYOffset(finalY)
-                                }
-                            }
+                            onLeftEdge = onLeftEdge,
+                            stretchWidth = stretchWidth,
+                            onOpen = { openSaveButton() },
+                            onMoveUp = { moveTabBy(-EdgeTabSize.moveStep.toPx()) },
+                            onMoveDown = { moveTabBy(EdgeTabSize.moveStep.toPx()) },
+                            onMoveToOtherEdge = { dockOn(left = !onLeftEdge) }
+                        )
+                    } else if (!isExpanded) {
+                        EdgeSaveButton(
+                            pendingSyncCount = pendingCount,
+                            hasReadyScreenshot = pendingScreenshotUri != null,
+                            onLeftEdge = onLeftEdge,
+                            onSave = { openCaptureCard(usePendingScreenshot = pendingScreenshotUri != null) },
+                            onDismissScreenshot = { pendingScreenshotUri = null }
                         )
                     } else {
                         Box(
@@ -364,8 +335,196 @@ class FloatingBubbleService : Service() {
         )
         overlayComposeView = composeView
         overlayView = containerView
+        placeCollapsedWindow(update = false)
         windowManager.addView(containerView, layoutParams)
     }
+
+    private val touchListener = object : EdgeTabTouchLayout.Listener {
+        override fun canDrag(): Boolean = !isExpanded && !isButtonOpen
+
+        override fun onDrag(axis: DragAxis, dx: Float, dy: Float, fingerX: Float) {
+            if (!dragging) {
+                dragging = true
+                dragStartY = layoutParams.y
+            }
+            if (axis == DragAxis.VERTICAL) {
+                layoutParams.y = clampY(dragStartY + dy.roundToInt())
+            } else {
+                val inward = inwardDistance(dx, onLeftEdge)
+                val rest = restWidth().toPx()
+                val max = EdgeTabSize.maxStretch.toPx()
+                stretchWidth = (stretchedTabWidth(inward, rest, max) / resources.displayMetrics.density).dp
+                layoutParams.x = detachedOffset(inward, rest, max).roundToInt()
+            }
+            updateWindow()
+        }
+
+        override fun onDragEnd(axis: DragAxis, dx: Float, dy: Float, fingerX: Float, cancelled: Boolean) {
+            dragging = false
+            if (axis == DragAxis.VERTICAL) {
+                saveTabY(layoutParams.y)
+                return
+            }
+            stretchWidth = null
+            layoutParams.x = 0
+            if (!cancelled) {
+                val left = dockOnLeftAfterDrag(fingerX, screenBounds().width, onLeftEdge)
+                if (left != onLeftEdge) {
+                    dockOn(left)
+                } else if (opensSaveButton(inwardDistance(dx, onLeftEdge), EdgeTabSize.openThreshold.toPx())) {
+                    openSaveButton()
+                }
+            }
+            updateWindow()
+        }
+
+        override fun onTouchStart() {
+            overlayView?.removeCallbacks(closeButtonRunnable)
+        }
+
+        override fun onTouchEnd() = scheduleButtonClose()
+
+        override fun onOutsideTouch() {
+            if (isExpanded) collapseCaptureCard() else if (isButtonOpen) closeSaveButton()
+        }
+
+        override fun onBack(): Boolean {
+            if (!isExpanded) return false
+            collapseCaptureCard()
+            return true
+        }
+    }
+
+    private fun observeTabPosition() {
+        serviceScope.launch {
+            appContainer.settingsDataStore.settingsFlow
+                .map { it.bubbleOnLeftEdge to it.bubbleYOffset }
+                .distinctUntilChanged()
+                .collect { (left, y) ->
+                    onLeftEdge = left
+                    preferredY = y
+                    if (!isExpanded && !dragging) placeCollapsedWindow()
+                }
+        }
+    }
+
+    private fun openSaveButton() {
+        stretchWidth = null
+        isButtonOpen = true
+        placeCollapsedWindow()
+        scheduleButtonClose()
+    }
+
+    private fun closeSaveButton() {
+        overlayView?.removeCallbacks(closeButtonRunnable)
+        isButtonOpen = false
+        placeCollapsedWindow()
+    }
+
+    /** The open button tucks itself away, except for screen reader users, who need their time. */
+    private fun scheduleButtonClose() {
+        val view = overlayView ?: return
+        view.removeCallbacks(closeButtonRunnable)
+        val accessibility = getSystemService(AccessibilityManager::class.java)
+        if (!isButtonOpen || accessibility.isTouchExplorationEnabled) return
+        // Longer for people who set "Time to take action" in Android's accessibility settings.
+        val timeout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            accessibility.getRecommendedTimeoutMillis(BUTTON_TIMEOUT_MILLIS, AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        } else {
+            BUTTON_TIMEOUT_MILLIS
+        }
+        view.postDelayed(closeButtonRunnable, timeout.toLong())
+    }
+
+    private fun moveTabBy(delta: Float) {
+        layoutParams.y = clampY(layoutParams.y + delta.roundToInt())
+        updateWindow()
+        saveTabY(layoutParams.y)
+    }
+
+    private fun saveTabY(y: Int) {
+        preferredY = y
+        serviceScope.launch { appContainer.settingsDataStore.setBubbleYOffset(y) }
+    }
+
+    private fun dockOn(left: Boolean) {
+        onLeftEdge = left
+        placeCollapsedWindow()
+        serviceScope.launch { appContainer.settingsDataStore.setBubbleOnLeftEdge(left) }
+    }
+
+    /** Puts the window, as the tab or the save button, against its edge. */
+    @SuppressLint("RtlHardcoded") // The side is physical: it does not flip in right-to-left layouts.
+    private fun placeCollapsedWindow(update: Boolean = true) {
+        layoutParams.flags = if (isButtonOpen) buttonFlags() else collapsedFlags()
+        layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
+        layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT
+        layoutParams.gravity = Gravity.TOP or if (onLeftEdge) Gravity.LEFT else Gravity.RIGHT
+        layoutParams.x = 0
+        layoutParams.y = clampY(preferredY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Fit the side bars only, so that y counts from the top of the screen.
+            layoutParams.fitInsetsSides = WindowInsets.Side.LEFT or WindowInsets.Side.RIGHT
+        }
+        if (update) updateWindow()
+    }
+
+    private fun updateWindow() {
+        overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+        updateGestureExclusion()
+    }
+
+    /** Stops the system back gesture from taking a slide that starts on the resting tab. */
+    private fun updateGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val view = overlayView ?: return
+        view.systemGestureExclusionRects = if (isExpanded || isButtonOpen || view.width == 0) {
+            emptyList()
+        } else {
+            val rect = gestureExclusionRect(
+                viewWidth = view.width,
+                viewHeight = view.height,
+                onLeftEdge = onLeftEdge,
+                touchWidth = EdgeTabSize.touchWidth.toPx().roundToInt(),
+                touchHeight = EdgeTabSize.height.toPx().roundToInt()
+            )
+            listOf(Rect(rect.left, rect.top, rect.right, rect.bottom))
+        }
+    }
+
+    private fun clampY(y: Int): Int {
+        val screen = screenBounds()
+        return clampTabY(y, screen.height, screen.topInset, screen.bottomInset, EdgeTabSize.height.toPx().roundToInt())
+    }
+
+    private class ScreenBounds(val width: Int, val height: Int, val topInset: Int, val bottomInset: Int)
+
+    private fun screenBounds(): ScreenBounds {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val metrics = windowManager.maximumWindowMetrics
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+            )
+            return ScreenBounds(metrics.bounds.width(), metrics.bounds.height(), insets.top, insets.bottom)
+        }
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        val real = Point()
+        val usable = Point()
+        @Suppress("DEPRECATION")
+        display.getRealSize(real)
+        @Suppress("DEPRECATION")
+        display.getSize(usable)
+        @SuppressLint("DiscouragedApi", "InternalInsetResource") // No public inset API before Android 11.
+        val statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val statusBar = if (statusBarId != 0) resources.getDimensionPixelSize(statusBarId) else 0
+        return ScreenBounds(real.x, real.y, statusBar, (real.y - usable.y).coerceAtLeast(0))
+    }
+
+    private fun restWidth(): Dp =
+        if (pendingScreenshotUri != null) EdgeTabSize.screenshotWidth else EdgeTabSize.restWidth
+
+    private fun Dp.toPx(): Float = value * resources.displayMetrics.density
 
     private fun openCaptureCard(usePendingScreenshot: Boolean) {
         saveError = null
@@ -382,6 +541,8 @@ class FloatingBubbleService : Service() {
         }
         // The clipboard is only read when the user taps "Paste" (Android 12+ toasts on every read).
 
+        overlayView?.removeCallbacks(closeButtonRunnable)
+        isButtonOpen = false
         isExpanded = true
         overlayComposeView?.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -395,7 +556,10 @@ class FloatingBubbleService : Service() {
         layoutParams.gravity = Gravity.FILL
         layoutParams.x = 0
         layoutParams.y = 0
-        overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            layoutParams.fitInsetsSides = defaultFitInsetsSides
+        }
+        updateWindow()
     }
 
     private fun collapseCaptureCard() {
@@ -405,13 +569,7 @@ class FloatingBubbleService : Service() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         )
-        layoutParams.flags = collapsedFlags()
-        layoutParams.width = WindowManager.LayoutParams.WRAP_CONTENT
-        layoutParams.height = WindowManager.LayoutParams.WRAP_CONTENT
-        layoutParams.gravity = Gravity.TOP or Gravity.END
-        layoutParams.x = 0
-        layoutParams.y = collapsedBubbleY
-        overlayView?.let { runCatching { windowManager.updateViewLayout(it, layoutParams) } }
+        placeCollapsedWindow()
     }
 
     private fun applyClipboardToDraft(explicitPaste: Boolean) {
@@ -472,6 +630,12 @@ class FloatingBubbleService : Service() {
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
+    /** Reports touches elsewhere (to close the button) while they still reach the app underneath. */
+    private fun buttonFlags(): Int =
+        collapsedFlags() or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+
     private fun expandedFlags(): Int =
         WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 
@@ -526,6 +690,7 @@ class FloatingBubbleService : Service() {
         private const val CHANNEL_ID = "strato_floating_bubble"
         private const val NOTIFICATION_ID = 4102
         private const val ACTION_STOP = "app.strato.action.STOP_BUBBLE"
+        private const val BUTTON_TIMEOUT_MILLIS = 5_000
 
         val isRunningFlow = MutableStateFlow(false)
 
@@ -537,114 +702,6 @@ class FloatingBubbleService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, FloatingBubbleService::class.java))
-        }
-    }
-}
-
-@Composable
-internal fun CollapsedEdgeBubble(
-    pendingSyncCount: Int,
-    hasReadyScreenshot: Boolean,
-    onTapBubble: () -> Unit,
-    onDismissScreenshotBadge: () -> Unit,
-    onDragVertically: (Float) -> Unit,
-    onDragEnd: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    // Over other apps the pill needs a strong edge and a shadow to stand out from any content.
-    val border = BorderStroke(1.dp, colors.outline)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        // Room for the shadow inside the wrap-content overlay window.
-        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
-    ) {
-        AnimatedVisibility(
-            visible = hasReadyScreenshot,
-            enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 2 }),
-            exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 2 })
-        ) {
-            Surface(
-                onClick = onTapBubble,
-                shape = MaterialTheme.shapes.extraLarge,
-                color = colors.surface,
-                contentColor = colors.onSurface,
-                border = border,
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.lucide_camera),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Screenshot ready",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    IconButton(
-                        onClick = onDismissScreenshotBadge,
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.lucide_x),
-                            contentDescription = "Dismiss screenshot badge",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            onClick = onTapBubble,
-            // Rounded on the free side only: it sits against the screen edge.
-            shape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 4.dp, bottomEnd = 4.dp),
-            color = colors.surface,
-            contentColor = colors.onSurface,
-            border = border,
-            shadowElevation = 4.dp,
-            modifier = Modifier.pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = { onDragEnd() },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        onDragVertically(dragAmount.y)
-                    }
-                )
-            }
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.lucide_bookmark_plus),
-                    contentDescription = "Save to Strato",
-                    modifier = Modifier.size(24.dp)
-                )
-                if (pendingSyncCount > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = colors.tertiary,
-                        contentColor = colors.onTertiary,
-                        modifier = Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = pendingSyncCount.coerceAtMost(9).toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

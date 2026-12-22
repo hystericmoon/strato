@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { colorFamily, dominantColors } from './colors.ts';
 
@@ -28,4 +29,12 @@ test('black text on white is not "black"', () => {
 test('transparent and empty images have no colours', () => {
   assert.deepEqual(dominantColors([255, 0, 0, 0]), []);
   assert.deepEqual(dominantColors([]), []);
+});
+
+test('the edge function has an identical copy of colors.ts', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url));
+  assert.ok(
+    read('./colors.ts').equals(read('../../../supabase/functions/_shared/colors.ts')),
+    'Run: cp packages/shared/src/colors.ts supabase/functions/_shared/colors.ts',
+  );
 });

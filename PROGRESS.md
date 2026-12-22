@@ -4,14 +4,14 @@ _Last saved: 2026-12-22_
 
 ## Where we are
 
-The web app is live at https://strato-wheat.vercel.app. "Find by what you remember" (#13) is merged, with its migration and the new `scrape` function deployed. Android and the extension keep working but don't have the find filters yet. **Not yet confirmed:** a signed-in save on the live site, which is also the first real run of colour reading on Supabase.
+The web app is live at https://stratosave.vercel.app. "Find by what you remember" (#13) is merged, with its migration and the new `scrape` function deployed. Android and the extension keep working but don't have the find filters yet. **Not yet confirmed:** a signed-in save on the live site, which is also the first real run of colour reading on Supabase.
 
 ## External services
 
 | Service | State |
 |---|---|
 | Supabase project **Strato** (`ctlbemjiwvdwwfsxceau`, Tokyo, Postgres 17) | LIVE. Migrations `20261218000000_init`, `20261222000000_item_note` and `20261222100000_item_find` applied and recorded in the migration history. `media` bucket is private. `scrape` is deployed with verify_jwt on. The end-to-end test passed: auth, RLS isolation, scrape, SSRF block. Data: 1 user (owner), 4 default collections, 0 items. The free plan pauses after about 7 days idle; resume it from the dashboard. |
-| Supabase auth URLs | `site_url` is `https://strato-wheat.vercel.app`. No extra redirect URLs: no app passes one. |
+| Supabase auth URLs | `site_url` is `https://stratosave.vercel.app`. No extra redirect URLs: no app passes one. |
 | Supabase token | Scoped personal access token (project Strato, expires in about 30 days), saved on the user's Default cloud environment for `api.supabase.com`. For the CLI, use the placeholder `SUPABASE_ACCESS_TOKEN` set to a dummy value: `sbp_` followed by 40 zeros; the proxy injects the real token. SQL runs via `POST /v1/projects/<ref>/database/query` with no database password needed. |
 | Vercel | LIVE, connected to GitHub. Every merge to `main` deploys to production, so **apply migrations before merging**. PRs get preview links. |
 | Keys | Publishable (`sb_publishable_…`) goes in the apps. The secret key is never used in any app. |

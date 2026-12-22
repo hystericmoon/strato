@@ -1,4 +1,4 @@
-import type { ItemType, ItemUpdate } from '@strato/shared';
+import type { ColorFamily, ItemType, ItemUpdate } from '@strato/shared';
 
 export type ViewMode = 'grid' | 'list';
 export type ThemeMode = 'light' | 'dark';
@@ -29,9 +29,11 @@ export interface CreateItemInput {
   media_path: string | null;
   tags: string[];
   is_favorite: boolean;
+  /** Null or missing: not analysed yet. */
+  colors?: ColorFamily[] | null;
 }
 
 export type UpdateItemInput = Pick<
   ItemUpdate,
-  'collection_id' | 'url' | 'title' | 'description' | 'note' | 'image_url' | 'tags' | 'is_favorite'
+  'collection_id' | 'url' | 'title' | 'description' | 'note' | 'image_url' | 'tags' | 'is_favorite' | 'patterns' | 'platform'
 >;

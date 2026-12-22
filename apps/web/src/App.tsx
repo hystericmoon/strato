@@ -1,21 +1,28 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import {
+  NO_FIND_CRITERIA,
   SAVE_COPY,
   SCRAPE_FUNCTION,
   buildCollectionTree,
   computeQuickCounts,
   computeTagStats,
   filterItems,
+  parseSearch,
+  type FindCriteria,
   type Item,
   type ItemType,
   type QuickFilter,
   type ScrapeResult,
 } from '@strato/shared';
 import { parseItemParam, stripItemParam } from './lib/deepLink';
+import { availableFacets, withGuesses } from './lib/findIndex';
+import { parseFindParams, withFindParams } from './lib/findUrl';
 import { initSupabase, type StratoClient } from './lib/supabase';
 import type { AppUser, ThemeMode, ViewMode } from './types/ui';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
+import { useSettled } from './hooks/useSettled';
+import { FindFilters } from './components/FindFilters';
 import { AuthScreen } from './components/AuthScreen';
 import { SetupError } from './components/SetupError';
 import { NavigationDrawer } from './components/NavigationDrawer';
@@ -69,7 +76,12 @@ export default function App() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
+  // Search and filters start from the address, so a reload or a shared link keeps them.
+  const [linkedFind] = useState(() => parseFindParams(window.location.search));
+  const [searchQuery, setSearchQuery] = useState(linkedFind.q);
+  const [find, setFind] = useState<FindCriteria>(linkedFind.find);
+  // Typing stays responsive while a large library filters.
+  const deferredQuery = useDeferredValue(searchQuery);
   const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
 
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -346,15 +358,56 @@ export default function App() {
   const quickCounts = useMemo(() => computeQuickCounts(items), [items]);
   const tagStats = useMemo(() => computeTagStats(items), [items]);
 
+  useEffect(() => {
+    // Debounced: browsers limit how often history may be rewritten.
+    const timer = window.setTimeout(() => {
+      const next = withFindParams(window.location.href, { find, q: searchQuery });
+      const { pathname, search, hash } = window.location;
+      if (next !== `${pathname}${search}${hash}`) {
+        window.history.replaceState(window.history.state, '', next);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [find, searchQuery]);
+
+  // Filters belong to the account that set them, however the session ends.
+  const previousUserId = useRef<string | null>(null);
+  useEffect(() => {
+    const userId = user?.id ?? null;
+    if (previousUserId.current && previousUserId.current !== userId) {
+      setSearchQuery('');
+      setFind(NO_FIND_CRITERIA);
+    }
+    previousUserId.current = userId;
+  }, [user?.id]);
+
+  // Filtering runs on copies that remember their guesses; the views get the real items.
+  const indexed = useMemo(() => items.map(withGuesses), [items]);
+  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+
+  /** Everything in the current library view, before tags, filters and search. */
+  const scopeItems = useMemo(
+    () =>
+      filterItems(indexed, collections, {
+        quickFilter,
+        collectionId: selectedCollectionId,
+        selectedTags: [],
+        searchQuery: '',
+      }),
+    [indexed, collections, quickFilter, selectedCollectionId]
+  );
+  const facets = useMemo(() => availableFacets(scopeItems), [scopeItems]);
+
   const scopedItems = useMemo(
     () =>
-      filterItems(items, collections, {
+      filterItems(scopeItems, collections, {
         quickFilter,
         collectionId: selectedCollectionId,
         selectedTags,
-        searchQuery,
-      }),
-    [items, collections, quickFilter, selectedCollectionId, selectedTags, searchQuery]
+        searchQuery: deferredQuery,
+        find,
+      }).map((copy) => itemsById.get(copy.id)!),
+    [scopeItems, itemsById, collections, quickFilter, selectedCollectionId, selectedTags, deferredQuery, find]
   );
 
   const filteredItems = useMemo(
@@ -374,6 +427,61 @@ export default function App() {
     return 'All References';
   }, [selectedCollectionId, collectionsById, quickFilter]);
 
+  const handleToggleTag = useCallback((tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
+  }, []);
+  const handleToggleFavorite = useCallback(
+    (item: Item) => {
+      void toggleFavorite(item).catch((err) => {
+        showSnackbar(err instanceof Error ? err.message : 'Unable to update favorite.');
+      });
+    },
+    [toggleFavorite, showSnackbar]
+  );
+  const handleDeleteFromList = useCallback(
+    (id: string) => void handleDeleteItem(id),
+    [handleDeleteItem]
+  );
+
+  // Memoised so a keystroke does not re-render every card before the deferred filter runs.
+  const results = useMemo(() => {
+    const View = viewMode === 'grid' ? MasonryGrid : CompactListView;
+    return (
+      <View
+        items={filteredItems}
+        getImageSrc={getImageSrc}
+        collectionsById={collectionsById}
+        onSelectItem={setActiveItem}
+        onToggleFavorite={handleToggleFavorite}
+        onDeleteItem={handleDeleteFromList}
+        onTagClick={handleToggleTag}
+      />
+    );
+  }, [viewMode, filteredItems, getImageSrc, collectionsById, handleToggleFavorite, handleDeleteFromList, handleToggleTag]);
+
+  const activeFilterCount = find.patterns.length + (find.platform ? 1 : 0) + find.colors.length;
+  const hasQuery = Boolean(deferredQuery.trim());
+  const counting = hasQuery || activeFilterCount > 0;
+  const referenceCount = (n: number) => `${n} ${n === 1 ? 'reference' : 'references'}`;
+  const countText = counting
+    ? `${filteredItems.length} ${filteredItems.length === 1 ? 'match' : 'matches'} in ${referenceCount(scopeItems.length)}`
+    : referenceCount(filteredItems.length);
+  // The count is a live region: wait for a pause in typing before announcing it.
+  const settledQuery = useSettled(deferredQuery, 500);
+  const shownCount = useSettled(countText, deferredQuery === settledQuery ? 0 : 500);
+  const bestMatchFirst = parseSearch(deferredQuery).terms.length > 0;
+
+  function clearFilters() {
+    setSearchQuery('');
+    setSelectedTags([]);
+    setTypeFilter('all');
+    setFind(NO_FIND_CRITERIA);
+    // The button that did this goes away.
+    document.getElementById('main-content')?.focus({ preventScroll: true });
+  }
+
   function handleSelectQuickFilter(filter: QuickFilter) {
     setSelectedCollectionId(null);
     setQuickFilter(filter);
@@ -384,11 +492,6 @@ export default function App() {
     setSelectedCollectionId(colId);
   }
 
-  function handleToggleTag(tag: string) {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-    );
-  }
 
   function openCaptureModal() {
     setPastedImageFile(null);
@@ -441,8 +544,21 @@ export default function App() {
   }
 
   const hasActiveFilters = Boolean(
-    searchQuery.trim() || selectedTags.length > 0 || typeFilter !== 'all'
+    searchQuery.trim() || selectedTags.length > 0 || typeFilter !== 'all' || activeFilterCount > 0
   );
+
+  const narrowedBy = [
+    find.colors.length > 0 && 'colour',
+    find.platform && 'platform',
+    find.patterns.length > 0 && 'pattern',
+    selectedTags.length > 0 && 'tag',
+    typeFilter !== 'all' && 'type',
+  ].filter((name): name is string => Boolean(name));
+  const relax = [
+    narrowedBy.length > 0 &&
+      `removing the ${new Intl.ListFormat('en', { type: 'disjunction' }).format(narrowedBy)} filter`,
+    hasQuery && 'describing it in other words',
+  ].filter(Boolean);
 
   const typeTabs: { id: TypeFilter; label: string }[] = [
     { id: 'all', label: 'All' },
@@ -510,8 +626,11 @@ export default function App() {
                   data-testid="visible-item-count"
                   className="font-mono-code text-xs tabular-nums text-[var(--text-muted)]"
                 >
-                  {filteredItems.length} {filteredItems.length === 1 ? 'reference' : 'references'}
+                  {shownCount}
                 </span>
+                {bestMatchFirst && filteredItems.length > 1 && (
+                  <span className="text-xs text-[var(--text-secondary)]">Best match first</span>
+                )}
               </div>
 
               {selectedTags.length > 0 && (
@@ -562,11 +681,7 @@ export default function App() {
               {hasActiveFilters && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedTags([]);
-                    setTypeFilter('all');
-                  }}
+                  onClick={clearFilters}
                   className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition whitespace-nowrap"
                 >
                   Reset filters
@@ -574,6 +689,10 @@ export default function App() {
               )}
             </div>
           </div>
+
+          {!loading && !error && (
+            <FindFilters find={find} available={facets} onChange={setFind} />
+          )}
 
           {loading ? (
             <div className="space-y-4" role="status" aria-live="polite">
@@ -631,18 +750,16 @@ export default function App() {
                 </h2>
                 <p className="text-sm text-[var(--text-secondary)]">
                   {hasActiveFilters
-                    ? 'Try clearing your search query, reference type tab, or selected tags.'
+                    ? relax.length > 0
+                      ? `Try ${relax.join(', or ')}.`
+                      : 'Try clearing your filters.'
                     : 'Save a link, paste an image from your clipboard, or save a quick note.'}
                 </p>
               </div>
               {hasActiveFilters ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedTags([]);
-                    setTypeFilter('all');
-                  }}
+                  onClick={clearFilters}
                   className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)] text-sm font-medium hover:bg-[var(--bg-hover)] ui-transition"
                 >
                   Clear filters
@@ -658,37 +775,8 @@ export default function App() {
                 </button>
               )}
             </div>
-          ) : viewMode === 'grid' ? (
-            <MasonryGrid
-              items={filteredItems}
-              getImageSrc={getImageSrc}
-              collectionsById={collectionsById}
-              onSelectItem={setActiveItem}
-              onToggleFavorite={(item) => {
-                void toggleFavorite(item).catch((err) => {
-                  showSnackbar(
-                    err instanceof Error ? err.message : 'Unable to update favorite.'
-                  );
-                });
-              }}
-              onDeleteItem={(id) => void handleDeleteItem(id)}
-              onTagClick={handleToggleTag}
-            />
           ) : (
-            <CompactListView
-              items={filteredItems}
-              getImageSrc={getImageSrc}
-              collectionsById={collectionsById}
-              onSelectItem={setActiveItem}
-              onToggleFavorite={(item) => {
-                void toggleFavorite(item).catch((err) => {
-                  showSnackbar(
-                    err instanceof Error ? err.message : 'Unable to update favorite.'
-                  );
-                });
-              }}
-              onDeleteItem={(id) => void handleDeleteItem(id)}
-            />
+            results
           )}
         </main>
       </div>

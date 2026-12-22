@@ -85,6 +85,9 @@ const mkItem = (i, o) => ({
   tags: [],
   is_favorite: false,
   source: 'web',
+  patterns: null,
+  platform: null,
+  colors: [],
   created_at: iso(i),
   updated_at: iso(i),
   deleted_at: null,
@@ -92,12 +95,12 @@ const mkItem = (i, o) => ({
   ...o,
 });
 const items = [
-  mkItem(1, { title: 'Board-formed concrete courtyard', url: 'https://archdaily.example/courtyard', description: 'Study of formwork texture.', image_url: 'https://img.example/1.png', collection_id: 'c2', tags: ['concrete', 'light'], is_favorite: true }),
-  mkItem(2, { title: 'Swiss grid monograph', url: 'https://typo.example/grid', description: 'Grid systems in print.', image_url: 'https://img.example/2.png', collection_id: 'c3', tags: ['grid', 'print'] }),
+  mkItem(1, { title: 'Board-formed concrete courtyard', url: 'https://archdaily.example/courtyard', description: 'Study of formwork texture.', image_url: 'https://img.example/1.png', collection_id: 'c2', tags: ['concrete', 'light'], is_favorite: true, patterns: ['onboarding'], platform: 'mobile', colors: ['teal', 'white'] }),
+  mkItem(2, { title: 'Swiss grid monograph', url: 'https://typo.example/grid', description: 'Grid systems in print.', image_url: 'https://img.example/2.png', collection_id: 'c3', tags: ['grid', 'print'], platform: 'web', colors: ['blue', 'black'] }),
   mkItem(3, { type: 'note', title: 'Palette notes', description: 'Warm greys against oxide red. Keep saturation low.', tags: ['color'] }),
   mkItem(4, { type: 'image', title: 'Stoneware vessels', media_path: `${USER.id}/vessels.png`, collection_id: 'c1', tags: ['ceramic'] }),
-  mkItem(5, { title: 'Rotary audio controller', url: 'https://audio.example/knob', description: 'Anodized aluminium.', image_url: 'https://img.example/3.png', tags: ['product'] }),
-  mkItem(6, { title: 'Link without a cover', url: 'https://plain.example/article', description: 'A long article with no preview image so the text card is used.', tags: ['reading', 'longform', 'css', 'extra'] }),
+  mkItem(5, { title: 'Rotary audio controller', url: 'https://audio.example/knob', description: 'Anodized aluminium.', image_url: 'https://img.example/3.png', tags: ['product'], colors: ['yellow', 'orange', 'red'] }),
+  mkItem(6, { title: 'Link without a cover', url: 'https://plain.example/article', description: 'A long article with no preview image so the text card is used.', tags: ['reading', 'longform', 'mobile', 'settings'] }),
   mkItem(7, { type: 'note', title: 'Reading list', description: 'Things to read this month.' }),
   mkItem(8, { type: 'image', title: 'Pasted screenshot', media_path: `${USER.id}/shot.png` }),
 ];
@@ -444,6 +447,45 @@ const STATES = [
     setup: async (page) => {
       await page.getByRole('searchbox').fill('zzzz-no-match');
       await page.waitForTimeout(150);
+    },
+  },
+  {
+    name: 'filters-selected',
+    setup: async (page, vp) => {
+      if (vp.width < 768) await page.getByRole('button', { name: /^Filters/ }).click();
+      const group = (name) => page.getByRole('group', { name, exact: true });
+      await group('Pattern').getByRole('button', { name: 'Onboarding' }).click();
+      await group('Platform').getByRole('button', { name: 'Mobile' }).click();
+      await group('Colour').getByRole('button', { name: 'Teal' }).click();
+      await group('Colour').getByRole('button', { name: 'White' }).click();
+    },
+  },
+  {
+    name: 'filters-no-results',
+    setup: async (page, vp) => {
+      if (vp.width < 768) await page.getByRole('button', { name: /^Filters/ }).click();
+      await page.getByRole('group', { name: 'Colour', exact: true }).getByRole('button', { name: 'Teal' }).click();
+      await page.getByRole('searchbox').fill('zzzz-no-match');
+      await page.getByRole('heading', { name: 'No matching references' }).waitFor();
+    },
+  },
+  {
+    name: 'detail-suggestion',
+    setup: async (page) => {
+      await page.getByRole('button', { name: 'Link without a cover', exact: true }).click();
+      await page.getByRole('dialog').getByText(/^Suggested from/).first().waitFor();
+      await page.getByRole('dialog').getByRole('group', { name: 'Platform', exact: true }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: 'detail-pattern-limit',
+    setup: async (page) => {
+      await page.getByRole('button', { name: 'Board-formed concrete courtyard', exact: true }).click();
+      const patterns = page.getByRole('dialog').getByRole('group', { name: 'Pattern', exact: true });
+      for (const name of ['Table', 'Form', 'Settings', 'Pricing']) {
+        await patterns.getByRole('button', { name, exact: true }).click();
+      }
+      await page.getByRole('dialog').getByText(/^Up to 5 patterns/).waitFor();
     },
   },
   {

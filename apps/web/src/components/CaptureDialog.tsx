@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   compressImageClientSide,
+  type ColorFamily,
   findDuplicateItem,
   formatBytes,
   getDomain,
@@ -39,6 +40,7 @@ import {
 import type { CreateItemInput } from '../types/ui';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { ModalDialog } from './ModalDialog';
+import { cleanColors, colorsFromImage } from '../lib/itemColors';
 
 type FieldError = 'url' | 'title' | 'image' | null;
 
@@ -87,6 +89,8 @@ export function CaptureDialog({
   /** `items.note`: why the user is saving a link or image. */
   const [note, setNote] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
+  /** Colours the scrape reported, and for which image. */
+  const scrapedColors = useRef<{ imageUrl: string; colors: ColorFamily[] } | null>(null);
   const [collectionId, setCollectionId] = useState<string>(defaultCollectionId ?? '');
   const [tagsText, setTagsText] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
@@ -153,6 +157,7 @@ export function CaptureDialog({
     setSummaryOpen(false);
     summaryTyped.current = false;
     setNote('');
+    scrapedColors.current = null;
     setCoverImageUrl(null);
     setCollectionId(defaultCollectionId ?? '');
     setTagsText('');
@@ -207,6 +212,8 @@ export function CaptureDialog({
       }
       if (payload.image_url && isSafeDisplayUrl(payload.image_url)) {
         setCoverImageUrl(payload.image_url);
+        const colors = cleanColors(payload.colors);
+        scrapedColors.current = colors ? { imageUrl: payload.image_url, colors } : null;
       }
       setScrapeNote('Metadata fetched from page.');
     } catch (err) {
@@ -293,6 +300,10 @@ export function CaptureDialog({
           description: pageSummary.trim() || null,
           note: note.trim() || null,
           image_url: coverImageUrl && isSafeDisplayUrl(coverImageUrl) ? coverImageUrl : null,
+          colors:
+            scrapedColors.current && scrapedColors.current.imageUrl === coverImageUrl
+              ? scrapedColors.current.colors
+              : null,
           media_path: null,
           tags: parsedTags,
           is_favorite: isFavorite,
@@ -315,6 +326,7 @@ export function CaptureDialog({
 
       setSaving(true);
       try {
+        const colors = await colorsFromImage(compressedImage.dataUrl);
         const mediaPath = await onUploadImage(compressedImage);
         await onCreateItem({
           type: 'image',
@@ -325,6 +337,7 @@ export function CaptureDialog({
           note: note.trim() || null,
           image_url: null,
           media_path: mediaPath,
+          colors,
           tags: parsedTags,
           is_favorite: isFavorite,
         });

@@ -282,12 +282,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 settingsDataStore.setBubbleEnabled(true)
                 FloatingBubbleService.start(app)
-                _snackbarMessages.tryEmit("Floating right-edge bubble started")
+                _snackbarMessages.tryEmit("Edge tab turned on")
             } else {
                 settingsDataStore.setBubbleEnabled(false)
                 FloatingBubbleService.stop(app)
-                _snackbarMessages.tryEmit("Floating bubble stopped")
+                _snackbarMessages.tryEmit("Edge tab turned off")
             }
+        }
+    }
+
+    fun setBubbleOnLeftEdge(onLeft: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setBubbleOnLeftEdge(onLeft)
         }
     }
 

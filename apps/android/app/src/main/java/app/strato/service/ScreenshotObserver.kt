@@ -13,7 +13,7 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 
 /**
- * Observes MediaStore.Images.Media for newly created screenshots while the Floating Bubble
+ * Observes MediaStore.Images.Media for newly created screenshots while the Edge Tab
  * foreground service is active and the user has granted runtime media permission + enabled the
  * Screenshot Auto-Prompt setting.
  */

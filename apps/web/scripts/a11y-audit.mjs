@@ -433,6 +433,40 @@ const STATES = [
       await page.waitForSelector('[aria-invalid=true], [role=alert]');
     },
   },
+  {
+    name: 'auth-forgot-password',
+    auth: true,
+    path: '/?reset=1',
+    setup: async (page) => {
+      await page.getByRole('heading', { name: 'Reset your password' }).waitFor();
+    },
+  },
+  {
+    name: 'auth-check-email',
+    auth: true,
+    path: '/?reset=1',
+    setup: async (page) => {
+      await page.getByLabel('Email address').fill(USER.email);
+      await page.getByRole('button', { name: 'Send reset link' }).click();
+      await page.getByRole('heading', { name: 'Check your email' }).waitFor();
+    },
+  },
+  {
+    name: 'auth-expired-link',
+    auth: true,
+    path: '/#error=access_denied&error_code=otp_expired&error_description=expired',
+    setup: async (page) => {
+      await page.getByRole('alert').waitFor();
+    },
+  },
+  {
+    name: 'auth-set-password',
+    auth: true,
+    path: `/#access_token=${session.access_token}&refresh_token=refresh&expires_in=3600&expires_at=4102444800&token_type=bearer&type=recovery`,
+    setup: async (page) => {
+      await page.getByRole('heading', { name: 'Set a new password' }).waitFor();
+    },
+  },
   { name: 'grid', setup: async () => {} },
   { name: 'list', listMode: 'list', setup: async () => {} },
   {
@@ -623,7 +657,7 @@ async function auditState(browser, state, theme, vp) {
   await page.addInitScript(PAGE_HELPERS);
   if (state.auth) await page.addInitScript(authInit, { theme });
   else await page.addInitScript(signedInInit, { theme, mode: state.listMode, session });
-  await page.goto(BASE);
+  await page.goto(BASE + (state.path ?? ''));
   if (state.auth) await page.waitForSelector('h1');
   else await page.waitForSelector('[data-testid=moodboard-card], [data-testid=compact-list-row]');
   await page.waitForTimeout(400); // signed URLs + images
@@ -674,7 +708,7 @@ async function auditState(browser, state, theme, vp) {
     await tabWalk(page, label, { max: 40, expectInDialog: true });
   }
 
-  if (SHOT_DIR && theme && vp.name && ['grid', 'auth-signin', 'auth-signup-error'].includes(state.name) && !state.dialog) {
+  if (SHOT_DIR && theme && vp.name && (state.name === 'grid' || state.name.startsWith('auth-')) && !state.dialog) {
     await page.screenshot({ path: join(SHOT_DIR, `${state.name}-${theme}-${vp.name}.png`) });
   }
   if (consoleErrors.length) notes.push({ state: label, kind: 'page-errors', detail: consoleErrors.join(' | ') });
@@ -774,6 +808,8 @@ async function interactionChecks(browser) {
     await page.goto(BASE);
     await page.waitForSelector('h1');
     const L = 'interaction | auth errors';
+    // The hint belongs to creating a password, not to signing in.
+    await page.getByRole('button', { name: 'Create account' }).first().click();
     const hint = await page.evaluate(() => {
       const p = document.getElementById('auth-password');
       const d = (p.getAttribute('aria-describedby') || '').split(' ').map((id) => document.getElementById(id)?.textContent?.trim());

@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Floating Right-Edge Bubble Overlay & Foreground Service -->
+    <!-- Edge tab overlay and foreground service -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -67,7 +67,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Floating Right-Edge Quick-Capture Bubble Service -->
+        <!-- Edge tab quick-save service -->
         <service
             android:name=".service.FloatingBubbleService"
             android:enabled="true"

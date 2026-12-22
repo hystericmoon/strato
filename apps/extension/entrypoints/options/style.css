@@ -52,6 +52,13 @@ body {
   gap: 10px;
   flex-wrap: wrap;
 }
+.forgot-link {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 13px;
+}
 .session-summary {
   display: flex;
   align-items: center;

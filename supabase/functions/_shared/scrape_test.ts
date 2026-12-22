@@ -24,7 +24,7 @@ Deno.test('happy path returns metadata with final URL', async () => {
     resolve: publicDns,
     fetch: mockFetch({ 'https://a.com/x': () => html('<title>Hi</title>') }),
   });
-  assertEquals(r, { url: 'https://a.com/x', title: 'Hi', description: '', image_url: null });
+  assertEquals(r, { url: 'https://a.com/x', title: 'Hi', description: '', image_url: null, colors: null });
 });
 
 Deno.test('follows redirects and reports final URL', async () => {
@@ -139,5 +139,5 @@ Deno.test('direct image URL returns the image as preview', async () => {
     resolve: publicDns,
     fetch: mockFetch({ 'https://a.com/pics/my%20cat.png': () => new Response('x', { status: 200, headers: { 'content-type': 'image/png' } }) }),
   });
-  assertEquals(r, { url: 'https://a.com/pics/my%20cat.png', title: 'my cat.png', description: '', image_url: 'https://a.com/pics/my%20cat.png' });
+  assertEquals(r, { url: 'https://a.com/pics/my%20cat.png', title: 'my cat.png', description: '', image_url: 'https://a.com/pics/my%20cat.png', colors: [] });
 });

@@ -10,9 +10,6 @@ body {
   gap: 12px;
   margin-bottom: 20px;
 }
-.page-header img {
-  border-radius: 8px;
-}
 .page-title {
   font-size: 24px;
   font-weight: 700;

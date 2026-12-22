@@ -4,7 +4,7 @@
 -renamesourcefileattribute SourceFile
 
 # Moshi Codegen Adapters & DTOs
--keep @com.squareup.moshi.JsonClass class app.strato.data.remote.** { *; }
+-keep @com.squareup.moshi.JsonClass class app.strato.** { *; }
 -keep class app.strato.data.remote.*JsonAdapter {
     public <init>(com.squareup.moshi.Moshi);
 }
@@ -22,6 +22,9 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class app.strato.data.local.** { *; }
 -dontwarn androidx.room.paging.**
+
+# Tink (security-crypto) refers to compile-time only annotations
+-dontwarn com.google.errorprone.annotations.**
 
 # OkHttp / Conscrypt optional platform classes
 -dontwarn okhttp3.**

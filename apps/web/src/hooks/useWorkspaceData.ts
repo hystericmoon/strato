@@ -5,12 +5,14 @@ import {
   buildMediaPath,
   isSafeDisplayUrl,
   type Collection,
+  type ColorFamily,
   type Item,
   SAVE_COPY,
 } from '@strato/shared';
 import type { CompressedImageResult } from '@strato/shared';
 import type { StratoClient } from '../lib/supabase';
 import { SignedUrlCache } from '../lib/mediaUrls';
+import { useColorBackfill } from './useColorBackfill';
 import type {
   AppUser,
   CreateCollectionInput,
@@ -166,6 +168,27 @@ export function useWorkspaceData({
     },
     [signedUrls]
   );
+
+  const signMedia = useCallback(
+    async (path: string) => {
+      await urlCache.ensure([path]);
+      return urlCache.get(path);
+    },
+    [urlCache]
+  );
+  // Updates in place: the grid keeps its order and nothing takes focus.
+  const applyColors = useCallback((itemId: string, colors: ColorFamily[]) => {
+    setItems((prev) =>
+      prev.map((i) => (i.id === itemId && i.colors === null ? { ...i, colors } : i))
+    );
+  }, []);
+  useColorBackfill({
+    supabase,
+    userId: user && loadedUserId === user.id ? user.id : null,
+    items,
+    signMedia,
+    onSaved: applyColors,
+  });
 
   useEffect(() => {
     if (!user || !supabase) return;
@@ -383,6 +406,7 @@ export function useWorkspaceData({
           image_url: input.image_url,
           media_path: input.media_path,
           tags: input.tags,
+          colors: input.colors ?? null,
           is_favorite: input.is_favorite,
           source: 'web',
         })

@@ -34,6 +34,7 @@ jobs:
               - 'apps/extension/**'
               - 'package.json'
               - 'package-lock.json'
+              - 'supabase/functions/_shared/colors.ts' # compared with packages/shared
               - '.github/workflows/ci.yml'
             edge:
               - 'supabase/functions/**'
@@ -78,7 +79,9 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno test --allow-net=none supabase/functions/_shared/
+      # --no-config: otherwise Deno picks up the root package.json and expects the
+      # npm: imports to be in node_modules. --allow-net does not cover those downloads.
+      - run: deno test --allow-net=none --no-config --no-lock supabase/functions/_shared/
       # Run from the function dir so Deno picks up its deno.json import map,
       # the same way `supabase functions deploy` resolves it.
       - run: deno check index.ts
@@ -120,7 +123,7 @@ jobs:
         # so psql's exit code is ignored and the output is asserted instead.
         run: |
           psql -X -f supabase/tests/01_rls_and_triggers.sql 2>&1 | tee db-test-output.txt
-          .github/scripts/check-db-tests.sh db-test-output.txt 7
+          .github/scripts/check-db-tests.sh db-test-output.txt 9
 
   android:
     name: Android (unit tests, debug build)

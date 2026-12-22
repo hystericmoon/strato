@@ -105,7 +105,7 @@ export class FakeApi implements StratoApi {
   addItem(p: Partial<Item> & { url: string }): Item {
     const i: Item = {
       id: `i${++this.n}`, user_id: this.userId, collection_id: null, type: 'link', title: '', description: null,
-      image_url: null, media_path: null, note: null, tags: [], is_favorite: false, source: 'web',
+      image_url: null, media_path: null, note: null, patterns: null, platform: null, colors: null, tags: [], is_favorite: false, source: 'web',
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', deleted_at: null, rev: this.bump(), ...p,
     };
     this.items.push(i);

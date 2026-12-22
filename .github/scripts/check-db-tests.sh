@@ -4,14 +4,14 @@
 # psql exit code is meaningless. Instead we fail when:
 #   (a) any check row `T<n> ... | f` is present (a check evaluated to false), or
 #   (b) the number of `ERROR:` lines differs from the expected count.
-# Expected ERROR count is 7: four CHECK violations (no url, javascript: url,
-# foreign media_path, note too long), two RLS violations (foreign collection, spoofed user_id)
+# Expected ERROR count is 9: six CHECK violations (no url, javascript: url,
+# foreign media_path, note too long, unknown platform, too many colors), two RLS violations (foreign collection, spoofed user_id)
 # and one "parent collection not found" trigger error.
 # Usage: check-db-tests.sh <output-file> [expected-error-count]
 set -euo pipefail
 
 out="${1:?usage: $0 <output-file> [expected-error-count]}"
-expected="${2:-7}"
+expected="${2:-9}"
 status=0
 
 if ! grep -qE '^ *T[0-9]+ ' "$out"; then

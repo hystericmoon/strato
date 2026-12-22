@@ -12,6 +12,8 @@ import {
 import type { UpdateItemInput } from '../types/ui';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { ModalDialog } from './ModalDialog';
+import { DetailFindFields } from './DetailFindFields';
+import { findDraftChanges, findPatch, initialFindDraft, type FindDraft } from '../lib/findSave';
 
 interface ItemDetailDialogProps {
   item: Item | null;
@@ -36,6 +38,7 @@ export function ItemDetailDialog({
   const [collectionId, setCollectionId] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
+  const [findDraft, setFindDraft] = useState<FindDraft>({ patterns: [], platform: null });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -52,6 +55,7 @@ export function ItemDetailDialog({
     setCollectionId(item.collection_id ?? '');
     setTagsText((item.tags ?? []).join(', '));
     setIsFavorite(item.is_favorite);
+    setFindDraft(initialFindDraft(item));
     setSaving(false);
     setDeleting(false);
     setErrorMessage(null);
@@ -62,13 +66,17 @@ export function ItemDetailDialog({
   const safeCover = imageSrc;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
+  // An untouched suggestion is not an edit.
+  const findChanged = findDraftChanges(item, findDraft);
   const dirty =
     title !== item.title ||
     note !== (item.note ?? '') ||
     description !== (item.description ?? '') ||
     collectionId !== (item.collection_id ?? '') ||
     tagsText !== (item.tags ?? []).join(', ') ||
-    isFavorite !== item.is_favorite;
+    isFavorite !== item.is_favorite ||
+    findChanged.patterns ||
+    findChanged.platform;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -90,6 +98,7 @@ export function ItemDetailDialog({
         collection_id: collectionId || null,
         tags: parseTagsInput(tagsText),
         is_favorite: isFavorite,
+        ...findPatch(item, findDraft),
       });
       if (mounted.current) onClose();
     } catch (err) {
@@ -265,6 +274,8 @@ export function ItemDetailDialog({
                   className="w-full h-11 sm:h-10 px-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
                 />
               </div>
+              <DetailFindFields item={item} draft={findDraft} onChange={setFindDraft} />
+
               {errorMessage && (
                 <div
                   id="detail-error"

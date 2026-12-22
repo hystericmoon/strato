@@ -68,7 +68,7 @@ export function TopAppBar({
               spellCheck={false}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search references, domains, or #tags..."
+              placeholder="Describe what you remember"
               className="w-full min-w-0 h-11 sm:h-9 pl-9 pr-11 sm:pr-16 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm border border-[var(--border-input)] focus:border-[var(--accent)] ui-transition"
             />
             {searchQuery ? (

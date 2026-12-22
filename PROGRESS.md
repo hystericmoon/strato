@@ -4,13 +4,19 @@ _Last saved: 2026-12-22_
 
 ## Where we are
 
-The web app is live at https://stratosave.vercel.app. #18 (Find in the extension), #19 (Find on Android) and #20 (automatic Android updates) are merged; `main` is green.
+The web app is live at https://stratosave.vercel.app. Everything built so far is merged and no feature PR is open.
 
-**The first signed Android release is published: [Strato 1.0.3](https://github.com/hystericmoon/strato/releases/tag/android-v3)** (`android-v3`). The published APK was downloaded and checked: checksum, version, signing key, live Supabase and web addresses, no secret key inside. **Not confirmed yet: that it installs and works on the user's phone.** The optimised (minified) build has never run on a real phone.
+**The latest Android release is [Strato 1.0.6](https://github.com/hystericmoon/strato/releases/tag/android-v6)** (`android-v6`). The published APK was downloaded and checked: checksum, signing key, and the right Supabase and web addresses.
+
+**1.0.3 cannot sign in.** The user hit "Unable to resolve host" on the phone: the GitHub variable `SUPABASE_URL` held the address twice. The user corrected it, and every release from 1.0.4 has the right address. So 1.0.3 does install and open on the phone; **not confirmed yet: updating from inside the app, and signing in on 1.0.4 or later.**
+
+What each release added:
+
+- 1.0.4: the right address (#24 also makes the release workflow reject a doubled one), and "Try again" waits for the failed download (#22).
+- 1.0.5: a failed sign-in is explained inside the sign-in card, no longer as a raw error in a snackbar (#25).
+- 1.0.6: the Sign In button grows with large text instead of clipping its label (#26).
 
 The user also has `strato-extension-4.zip`, the extension build with Find (#18).
-
-One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it publishes the next release, which is the first real test of the app updating itself.
 
 ## External services
 
@@ -24,9 +30,7 @@ One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it p
 
 ## Open PRs
 
-| PR | Branch | What | Notes |
-|---|---|---|---|
-| [#22](https://github.com/hystericmoon/strato/pull/22) (draft) | `claude/android-retry-race` | "Try again" waits for the failed download to finish | All checks passed on 2026-12-22. Fixes a flaky unit test (`a failed download can be tried again`) that stopped the first release attempt; users can't hit it. Until it merges, any release run can fail on that test: re-run the failed job. |
+None.
 
 ## Android signing key
 
@@ -44,20 +48,20 @@ One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it p
 - [ ] A sign-up confirmation email may drop `?item=` from a shared link.
 - [ ] Extension on real Chrome: the side panel and its keyboard shortcut. Tests drove it as a page, not inside Chrome's own panel.
 - [ ] Password reset with a real email (not sent yet). Supabase's built-in email allows 2 an hour; a custom email service would lift that.
+- [ ] Android sign-in errors: not heard with TalkBack yet. A well-formed but wrong server address still reads as a connection problem.
 - [ ] Android Library: the top of the screen is crowded at 200% text.
 
 ## Next steps
 
-1. **User, on the phone:** check that the old test app's saves all show on the web (uninstalling deletes anything unsynced), uninstall it, install [strato-1.0.3.apk](https://github.com/hystericmoon/strato/releases/download/android-v3/strato-1.0.3.apk), sign in, turn the edge tab back on. Then try: library with images, sharing a link to Strato, Find, edge tab.
-2. **Claude, once the user says 1.0.3 works and OKs it:** merge #22 and watch the release run it starts. If 1.0.3 crashes, fix that first (suspect the minified build: `apps/android/app/proguard-rules.pro`).
-3. **User:** in the app's settings, check for updates. It should offer the new version and install it over 1.0.3 without losing anything. Automatic checks run every 12 hours.
+1. **User, on the phone:** in Settings, check for updates and install 1.0.6 over the current version. Don't uninstall: unsynced saves would be lost. This is the first real test of the updater. If it offers nothing, install [strato-1.0.6.apk](https://github.com/hystericmoon/strato/releases/download/android-v6/strato-1.0.6.apk) by hand.
+2. **User:** sign in (airplane mode first shows the new error), turn the edge tab on, then try: library with images, sharing a link to Strato, Find, edge tab. If something crashes, suspect the minified build (`apps/android/app/proguard-rules.pro`).
+3. **User:** try "Forgot password?" with a real email and set a new password.
 4. **User:** save `https://linear.app` while signed in on the live site. Colours should show Black. This is still the first real run of colour reading.
-5. **User:** try "Forgot password?" with a real email.
-6. Then direction B (project board) and C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
+5. Then direction B (project board) and C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
 
 ### Next prompt
 
-> continue session. Strato 1.0.3 is on my phone and works. Merge #22 if its checks still pass, watch the release, then walk me through testing the update.
+> continue session. Strato 1.0.6 is on my phone and I can sign in. Start direction B, the project board.
 
 ## Decisions log
 
@@ -74,6 +78,8 @@ One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it p
 - Extension area capture takes the overlay's result from `executeScript`, never from messages sent by web pages.
 
 - Android updates come from this repo's GitHub releases: tag `android-v<versionCode>`, versionCode is the workflow's run number + 1. Renaming or recreating `android-release.yml` restarts that count and breaks updates.
+- Any push to `main` that touches `apps/android` (tests and Markdown aside) publishes a release, so merging such a PR needs the user's OK to publish.
+- Sign-in errors live in the sign-in card, in `SignInError.kt`. They never say which of email or password is wrong.
 - The app installs an update only if its checksum and signing key match. The key lives with the user and in GitHub secrets, never in the repo.
 - Extension Find is a Chrome side panel, not part of the popup.
 - Pattern and platform guesses are never stored until the user saves them; platform `none` means "neither", null means "not said".
@@ -84,5 +90,6 @@ One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it p
 - `gh pr create` (GraphQL) is blocked. Use `gh api repos/hystericmoon/strato/pulls -f title=… -f head=… -f base=main -F draft=true -F body=@file`.
 - Android CI has no `apps/android/.env`. Move it aside before running the unit tests, or a test that depends on it passes here and fails there.
 - Test APKs built here are signed with this container's `debug.keystore` (gitignored), so they won't install over a published release. For the phone, publish a release instead.
-- A release takes about 6 to 8 minutes. Re-run a failed one with `gh api -X POST repos/hystericmoon/strato/actions/runs/<id>/rerun-failed-jobs`; the version number stays the same. The Actions secrets and variables API is blocked here.
+- A release takes about 6 to 8 minutes. Re-run a failed one with `gh api -X POST repos/hystericmoon/strato/actions/runs/<id>/rerun-failed-jobs`; the version number stays the same. It can fail when Gradle can't download a plugin (1.0.5 did); one re-run fixed that. The Actions secrets and variables API is blocked here.
+- Robolectric doesn't measure real text widths, so clipping tests can check height only (`didOverflowHeight`).
 - The GitHub API is blocked for other repositories. Read public tags with `git ls-remote`.

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@strato/shared';
+import { stripAuthParams } from './recovery';
 
 export type StratoClient = SupabaseClient<Database>;
 
@@ -10,6 +11,20 @@ export interface SupabaseInitResult {
 
 function clean(value: string | undefined): string {
   return (value || '').trim().replace(/^["']|["']$/g, '');
+}
+
+/**
+ * auth-js has already read the address when it asks this. Removing the tokens here, rather than
+ * leaving it to the library, keeps them out of browser history too.
+ */
+function takeFromAddress(_url: URL, params: Record<string, string>): boolean {
+  const fromEmail = Boolean(
+    params.access_token || params.error || params.error_code || params.error_description
+  );
+  if (fromEmail) {
+    window.history.replaceState(window.history.state, '', stripAuthParams(window.location.href));
+  }
+  return fromEmail;
 }
 
 function isHttpUrl(value: string): boolean {
@@ -41,7 +56,7 @@ export function initSupabase(env: Record<string, string | undefined> = import.me
 
   try {
     const client = createClient<Database>(url, anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: takeFromAddress },
     });
     return { client, configError: null };
   } catch (err) {

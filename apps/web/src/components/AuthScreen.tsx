@@ -98,8 +98,8 @@ export function AuthScreen({
       <header className="sticky top-0 z-20 bg-[var(--bg-canvas)]/90 backdrop-blur-md border-b border-[var(--border-subtle)]">
         <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <span className="w-8 h-8 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] flex items-center justify-center shrink-0">
-              <StratoMark className="w-4 h-4" />
+            <span className="w-8 h-8 rounded-lg bg-[var(--brand-tile)] text-[var(--brand-mark)] flex items-center justify-center shrink-0">
+              <StratoMark className="w-[18px] h-[18px]" />
             </span>
             <span className="font-display text-[1.0625rem] font-semibold tracking-tight text-[var(--text-primary)]">
               Strato

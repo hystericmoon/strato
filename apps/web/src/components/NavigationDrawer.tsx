@@ -206,8 +206,8 @@ export function NavigationDrawer({
             }}
             className="min-h-[44px] sm:min-h-[40px] px-2.5 -ml-0.5 rounded-lg flex items-center gap-2.5 min-w-0 hover:bg-[var(--bg-subtle)] ui-transition"
           >
-            <span className="w-7 h-7 rounded-md bg-[var(--cta-bg)] text-[var(--cta-fg)] flex items-center justify-center shrink-0">
-              <StratoMark className="w-3.5 h-3.5" />
+            <span className="w-7 h-7 rounded-md bg-[var(--brand-tile)] text-[var(--brand-mark)] flex items-center justify-center shrink-0">
+              <StratoMark className="w-4 h-4" />
             </span>
             <span className="font-display text-[1rem] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
               Strato

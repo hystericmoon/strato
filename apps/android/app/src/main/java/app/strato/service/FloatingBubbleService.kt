@@ -512,7 +512,7 @@ class FloatingBubbleService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_strato)
             .setContentTitle(getString(R.string.notification_bubble_title))
             .setContentText(getString(R.string.notification_bubble_text))
             .setOngoing(true)

@@ -5,6 +5,10 @@
  */
 
 :root {
+  /* Logo tile. The same in light and dark, as in the app icons. */
+  --brand-tile: #1d4ed8;
+  --brand-mark: #ffffff;
+
   --bg-canvas: #fafafa;
   --bg-surface: #ffffff;
   --bg-subtle: #f4f4f5;

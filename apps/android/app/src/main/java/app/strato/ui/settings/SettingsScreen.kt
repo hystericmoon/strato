@@ -18,29 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -49,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,10 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.strato.BuildConfig
+import app.strato.R
 import app.strato.data.prefs.AppSettings
 import app.strato.service.ScreenshotObserver
 import app.strato.ui.UpdateDialogState
-import app.strato.ui.components.LiquidGlassSurface
+import app.strato.ui.components.StratoBadge
+import app.strato.ui.components.StratoSurface
+import app.strato.ui.components.stratoControlBorder
+import app.strato.ui.components.stratoFilterChipBorder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,7 +71,7 @@ private val tokenExpiryDateFormat = object : ThreadLocal<SimpleDateFormat>() {
         SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -132,12 +117,6 @@ fun SettingsScreen(
     val canSignIn = !isAuthBusy && settings.isSupabaseConfigured &&
         email.isNotBlank() && password.isNotBlank()
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.70f),
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-    )
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -175,11 +154,7 @@ fun SettingsScreen(
             }
 
             SettingsSection(title = "Connection") {
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_supabase_status_card")
@@ -188,22 +163,25 @@ fun SettingsScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
+                        // The badge drops to its own line at large font sizes instead of squeezing the title.
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (settings.isSupabaseConfigured) {
-                                        Icons.Rounded.Storage
-                                    } else {
-                                        Icons.Rounded.WarningAmber
-                                    },
+                                    painter = painterResource(
+                                        if (settings.isSupabaseConfigured) {
+                                            R.drawable.lucide_database
+                                        } else {
+                                            R.drawable.lucide_triangle_alert
+                                        }
+                                    ),
                                     contentDescription = null,
                                     tint = if (settings.isSupabaseConfigured) {
                                         syncedColor
@@ -213,29 +191,25 @@ fun SettingsScreen(
                                 )
                                 Text(
                                     text = "Supabase Project",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    style = MaterialTheme.typography.titleMedium
                                 )
                             }
 
-                            Surface(
-                                shape = CircleShape,
-                                color = if (settings.isSupabaseConfigured) {
+                            StratoBadge(
+                                containerColor = if (settings.isSupabaseConfigured) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.tertiaryContainer
+                                },
+                                contentColor = if (settings.isSupabaseConfigured) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
                                 }
                             ) {
                                 Text(
                                     text = if (settings.isSupabaseConfigured) "Configured" else "Secrets Needed",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (settings.isSupabaseConfigured) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    style = MaterialTheme.typography.labelSmall
                                 )
                             }
                         }
@@ -243,7 +217,7 @@ fun SettingsScreen(
                         if (settings.isSupabaseConfigured) {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -267,7 +241,7 @@ fun SettingsScreen(
                         } else {
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
@@ -285,11 +259,7 @@ fun SettingsScreen(
 
         item(key = "supabase_auth_card") {
             SettingsSection(title = "Account") {
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -301,11 +271,9 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = if (settings.isSignedIn) {
-                                    Icons.Rounded.VerifiedUser
-                                } else {
-                                    Icons.Rounded.Person
-                                },
+                                painter = painterResource(
+                                    if (settings.isSignedIn) R.drawable.lucide_shield_check else R.drawable.lucide_user
+                                ),
                                 contentDescription = null,
                                 tint = if (settings.isSignedIn) syncedColor else MaterialTheme.colorScheme.primary
                             )
@@ -323,7 +291,7 @@ fun SettingsScreen(
                             }
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -358,13 +326,13 @@ fun SettingsScreen(
                                 FilledTonalButton(
                                     onClick = onRefreshToken,
                                     enabled = !isAuthBusy,
-                                    shapes = ButtonDefaults.shapes(),
+                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_refresh_jwt_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Refresh,
+                                        painter = painterResource(R.drawable.lucide_refresh_cw),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -374,13 +342,14 @@ fun SettingsScreen(
                                 OutlinedButton(
                                     onClick = onSignOut,
                                     enabled = !isAuthBusy,
-                                    shapes = ButtonDefaults.shapes(),
+                                    border = stratoControlBorder(),
+                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_sign_out_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                        painter = painterResource(R.drawable.lucide_log_out),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -390,7 +359,7 @@ fun SettingsScreen(
                             }
                         } else {
                             Text(
-                                text = "Sign in with your Supabase email and password to sync collections and saved items.",
+                                text = "Sign in with your Supabase email and password to sync collections and saved references.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -400,8 +369,7 @@ fun SettingsScreen(
                                 onValueChange = { email = it },
                                 label = { Text("Email") },
                                 singleLine = true,
-                                shape = MaterialTheme.shapes.large,
-                                colors = fieldColors,
+                                shape = MaterialTheme.shapes.medium,
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Email,
                                     imeAction = ImeAction.Next
@@ -417,8 +385,7 @@ fun SettingsScreen(
                                 onValueChange = { password = it },
                                 label = { Text("Password") },
                                 singleLine = true,
-                                shape = MaterialTheme.shapes.large,
-                                colors = fieldColors,
+                                shape = MaterialTheme.shapes.medium,
                                 visualTransformation = if (showPassword) {
                                     VisualTransformation.None
                                 } else {
@@ -427,7 +394,9 @@ fun SettingsScreen(
                                 trailingIcon = {
                                     IconButton(onClick = { showPassword = !showPassword }) {
                                         Icon(
-                                            imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            painter = painterResource(
+                                                if (showPassword) R.drawable.lucide_eye_off else R.drawable.lucide_eye
+                                            ),
                                             contentDescription = if (showPassword) "Hide password" else "Show password"
                                         )
                                     }
@@ -455,7 +424,7 @@ fun SettingsScreen(
                                     onSignIn(email, password) { password = "" }
                                 },
                                 enabled = canSignIn,
-                                shapes = ButtonDefaults.shapes(),
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -471,7 +440,7 @@ fun SettingsScreen(
                                     Text("Signing in…")
                                 } else {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Login,
+                                        painter = painterResource(R.drawable.lucide_log_in),
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -487,11 +456,7 @@ fun SettingsScreen(
 
         item(key = "appearance_capture_card") {
             SettingsSection(title = "Preferences") {
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -511,7 +476,7 @@ fun SettingsScreen(
                                     .padding(end = 12.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PhotoCamera,
+                                    painter = painterResource(R.drawable.lucide_camera),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -545,7 +510,7 @@ fun SettingsScreen(
                             )
                         }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -553,7 +518,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Palette,
+                                    painter = painterResource(R.drawable.lucide_palette),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -571,7 +536,8 @@ fun SettingsScreen(
                                     FilterChip(
                                         selected = settings.themeMode == key,
                                         onClick = { onSelectThemeMode(key) },
-                                        label = { Text(label) }
+                                        label = { Text(label) },
+                                        border = stratoFilterChipBorder(settings.themeMode == key)
                                     )
                                 }
                             }
@@ -583,11 +549,7 @@ fun SettingsScreen(
 
         item(key = "updates_card") {
             SettingsSection(title = "Updates") {
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -599,7 +561,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
+                                painter = painterResource(R.drawable.lucide_download),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -622,8 +584,7 @@ fun SettingsScreen(
                             label = { Text("GitHub Repo or Releases URL") },
                             placeholder = { Text("owner/repo") },
                             singleLine = true,
-                            shape = MaterialTheme.shapes.large,
-                            colors = fieldColors,
+                            shape = MaterialTheme.shapes.medium,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
                                 imeAction = ImeAction.Done
@@ -676,7 +637,8 @@ fun SettingsScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { onSaveUpdatePrefs(githubEndpoint, checkOnLaunch) },
-                                shapes = ButtonDefaults.shapes(),
+                                border = stratoControlBorder(),
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -687,7 +649,7 @@ fun SettingsScreen(
                                     onCheckUpdatesNow(githubEndpoint)
                                 },
                                 enabled = !updateState.isChecking,
-                                shapes = ButtonDefaults.shapes(),
+                                shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .weight(1.4f)
                                     .testTag("settings_check_updates_button")
@@ -711,12 +673,8 @@ fun SettingsScreen(
         }
 
         item(key = "schema_reference_card") {
-            LiquidGlassSurface(
+            StratoSurface(
                 onClick = { showSchemaReference = !showSchemaReference },
-                shape = MaterialTheme.shapes.large,
-                tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                glassAlpha = 0.84f,
-                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -733,7 +691,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Code,
+                                painter = painterResource(R.drawable.lucide_code_xml),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -743,11 +701,9 @@ fun SettingsScreen(
                             )
                         }
                         Icon(
-                            imageVector = if (showSchemaReference) {
-                                Icons.Rounded.ExpandLess
-                            } else {
-                                Icons.Rounded.ExpandMore
-                            },
+                            painter = painterResource(
+                                if (showSchemaReference) R.drawable.lucide_chevron_up else R.drawable.lucide_chevron_down
+                            ),
                             contentDescription = if (showSchemaReference) "Collapse schema" else "Expand schema"
                         )
                     }
@@ -755,7 +711,7 @@ fun SettingsScreen(
                     AnimatedVisibility(visible = showSchemaReference) {
                         Surface(
                             shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(

@@ -249,7 +249,7 @@ class SupabaseClient(
                 .addHeader("Accept", "application/json")
                 .get()
                 .build()
-            execute(request, "Failed to load items") { itemListAdapter.fromJson(it).orEmpty() }
+            execute(request, "Failed to load references") { itemListAdapter.fromJson(it).orEmpty() }
         }
 
     /**
@@ -264,9 +264,9 @@ class SupabaseClient(
                 .addHeader("Prefer", "resolution=merge-duplicates,return=representation")
                 .post(payload.toRequestBody(jsonMediaType))
                 .build()
-            execute(request, "Failed to save item") {
+            execute(request, "Failed to save reference") {
                 itemListAdapter.fromJson(it)?.firstOrNull()
-                    ?: throw SupabaseApiException("Supabase did not return the saved item.")
+                    ?: throw SupabaseApiException("Supabase did not return the saved reference.")
             }
         }
 
@@ -281,7 +281,7 @@ class SupabaseClient(
                 .addHeader("Content-Type", "application/json")
                 .patch(softDeleteAdapter.toJson(SoftDeleteRequest(deletedAtIso)).toRequestBody(jsonMediaType))
                 .build()
-            execute(request, "Failed to delete item") { }
+            execute(request, "Failed to delete reference") { }
         }
 
     // ----------------------------------------------------------------- media

@@ -21,22 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BubbleChart
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,13 +50,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.strato.R
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.SyncStatus
 import app.strato.data.prefs.AppSettings
 import app.strato.service.ScreenshotObserver
-import app.strato.ui.components.LiquidGlassSurface
+import app.strato.ui.components.StratoIconTile
+import app.strato.ui.components.StratoSurface
+import app.strato.ui.components.stratoControlBorder
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CaptureHubScreen(
     settings: AppSettings,
@@ -169,11 +157,7 @@ fun CaptureHubScreen(
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
 
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -195,20 +179,7 @@ fun CaptureHubScreen(
                                         .weight(1f)
                                         .padding(end = 12.dp)
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.BubbleChart,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
+                                    StratoIconTile(R.drawable.lucide_panel_right)
                                     Column {
                                         Text(
                                             text = "Floating Right-Edge Bubble",
@@ -257,7 +228,7 @@ fun CaptureHubScreen(
                                         )
                                         context.startActivity(intent)
                                     },
-                                    shapes = ButtonDefaults.shapes(),
+                                    shape = MaterialTheme.shapes.medium,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("grant_overlay_permission_button")
@@ -271,7 +242,7 @@ fun CaptureHubScreen(
                         }
 
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.outlineVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
 
@@ -289,20 +260,7 @@ fun CaptureHubScreen(
                                     .weight(1f)
                                     .padding(end = 12.dp)
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PhotoCamera,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
+                                StratoIconTile(R.drawable.lucide_camera)
                                 Column {
                                     Text(
                                         text = "Screenshot Auto-Prompt",
@@ -333,7 +291,7 @@ fun CaptureHubScreen(
                         }
 
                         HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.outlineVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
 
@@ -344,20 +302,7 @@ fun CaptureHubScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Share,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
+                            StratoIconTile(R.drawable.lucide_share_2)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Android Share Sheet Ready",
@@ -370,7 +315,7 @@ fun CaptureHubScreen(
                                 )
                             }
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
+                                painter = painterResource(R.drawable.lucide_circle_check),
                                 contentDescription = "Active",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -406,7 +351,8 @@ fun CaptureHubScreen(
                     if (queueItems.any { it.syncStatus == SyncStatus.FAILED }) {
                         OutlinedButton(
                             onClick = onRetryFailed,
-                            shapes = ButtonDefaults.shapes(),
+                            shape = MaterialTheme.shapes.medium,
+                            border = stratoControlBorder(),
                             modifier = Modifier.testTag("queue_retry_failed_button")
                         ) {
                             Text("Retry", maxLines = 1)
@@ -415,11 +361,11 @@ fun CaptureHubScreen(
                     Button(
                         onClick = onSyncNow,
                         enabled = !isRefreshing,
-                        shapes = ButtonDefaults.shapes(),
+                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.testTag("queue_sync_now_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Sync,
+                            painter = painterResource(R.drawable.lucide_refresh_cw),
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -432,11 +378,7 @@ fun CaptureHubScreen(
 
         if (queueItems.isEmpty()) {
             item(key = "queue_empty") {
-                LiquidGlassSurface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    tint = MaterialTheme.colorScheme.surfaceContainerLow,
-                    glassAlpha = 0.84f,
-                    shadowElevation = 0.dp,
+                StratoSurface(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -444,20 +386,7 @@ fun CaptureHubScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(42.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CloudDone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
+                        StratoIconTile(R.drawable.lucide_cloud_check)
                         Column {
                             Text(
                                 text = "Everything is synced",
@@ -491,9 +420,9 @@ private fun QueueItemCard(
     onDelete: () -> Unit
 ) {
     val statusIcon = when (item.syncStatus) {
-        SyncStatus.SYNCING -> Icons.Rounded.CloudSync
-        SyncStatus.FAILED -> Icons.Rounded.ErrorOutline
-        else -> Icons.Rounded.Schedule
+        SyncStatus.SYNCING -> R.drawable.lucide_cloud_upload
+        SyncStatus.FAILED -> R.drawable.lucide_circle_alert
+        else -> R.drawable.lucide_clock
     }
     val statusContainer = when (item.syncStatus) {
         SyncStatus.SYNCING -> MaterialTheme.colorScheme.primaryContainer
@@ -506,11 +435,7 @@ private fun QueueItemCard(
         else -> MaterialTheme.colorScheme.onTertiaryContainer
     }
 
-    LiquidGlassSurface(
-        shape = MaterialTheme.shapes.large,
-        tint = MaterialTheme.colorScheme.surfaceContainerLow,
-        glassAlpha = 0.84f,
-        shadowElevation = 0.dp,
+    StratoSurface(
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -521,13 +446,13 @@ private fun QueueItemCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = CircleShape,
+                shape = MaterialTheme.shapes.medium,
                 color = statusContainer,
                 modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = statusIcon,
+                        painter = painterResource(statusIcon),
                         contentDescription = item.syncStatus,
                         tint = statusTint,
                         modifier = Modifier.size(18.dp)
@@ -556,14 +481,14 @@ private fun QueueItemCard(
             if (item.syncStatus == SyncStatus.FAILED || item.syncStatus == SyncStatus.PENDING) {
                 IconButton(onClick = onRetry) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Retry item"
+                        painter = painterResource(R.drawable.lucide_refresh_cw),
+                        contentDescription = "Retry reference"
                     )
                 }
             }
             IconButton(onClick = onDelete) {
                 Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
+                    painter = painterResource(R.drawable.lucide_trash_2),
                     contentDescription = "Remove from queue"
                 )
             }

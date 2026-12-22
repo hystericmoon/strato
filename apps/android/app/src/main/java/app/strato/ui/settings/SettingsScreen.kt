@@ -486,7 +486,7 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
-                                        text = "Show a ready badge on the edge bubble after screenshots",
+                                        text = "Show a ready badge on the edge tab after screenshots",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +61,7 @@ import app.strato.service.ScreenshotObserver
 import app.strato.ui.components.StratoIconTile
 import app.strato.ui.components.StratoSurface
 import app.strato.ui.components.stratoControlBorder
+import app.strato.ui.components.stratoFilterChipBorder
 
 @Composable
 fun CaptureHubScreen(
@@ -67,6 +71,7 @@ fun CaptureHubScreen(
     isRefreshing: Boolean,
     bottomContentPadding: Dp = 112.dp,
     onToggleBubble: (Boolean) -> Unit,
+    onSelectTabEdge: (onLeft: Boolean) -> Unit,
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onRetryFailed: () -> Unit,
@@ -141,7 +146,7 @@ fun CaptureHubScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Edge bubble, screenshot triggers, and your offline sync queue.",
+                    text = "Edge tab, screenshot triggers, and your offline sync queue.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -182,14 +187,14 @@ fun CaptureHubScreen(
                                     StratoIconTile(R.drawable.lucide_panel_right)
                                     Column {
                                         Text(
-                                            text = "Floating Right-Edge Bubble",
+                                            text = "Edge tab",
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
                                             text = if (isBubbleRunning) {
-                                                "Active • Docked on right edge"
+                                                "Slide it in or tap it to save from any app."
                                             } else {
-                                                "Draggable pill with clipboard auto-fill"
+                                                "A small tab at the screen edge for saving from any app."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -218,6 +223,11 @@ fun CaptureHubScreen(
                                     modifier = Modifier.testTag("capture_bubble_switch")
                                 )
                             }
+
+                            TabSideChoice(
+                                onLeftEdge = settings.bubbleOnLeftEdge,
+                                onSelect = onSelectTabEdge
+                            )
 
                             if (!hasOverlayPermission) {
                                 FilledTonalButton(
@@ -267,7 +277,7 @@ fun CaptureHubScreen(
                                         style = MaterialTheme.typography.titleMedium
                                     )
                                     Text(
-                                        text = "Shows \"Screenshot ready\" on the bubble after screenshots.",
+                                        text = "Marks the edge tab blue after a screenshot, ready to save.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -409,6 +419,35 @@ fun CaptureHubScreen(
                     onDelete = { onDeleteItem(item) }
                 )
             }
+        }
+    }
+}
+
+/** The way to change side without dragging the tab. */
+@Composable
+private fun TabSideChoice(onLeftEdge: Boolean, onSelect: (onLeft: Boolean) -> Unit) {
+    // Wraps rather than squeezing the chips at large font sizes.
+    FlowRow(
+        itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Lines up with the text beside the 40dp icon tile.
+        modifier = Modifier
+            .padding(start = 52.dp)
+            .selectableGroup()
+    ) {
+        Text(
+            text = "Side",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(end = 4.dp)
+        )
+        listOf(true to "Left", false to "Right").forEach { (left, label) ->
+            FilterChip(
+                selected = onLeftEdge == left,
+                onClick = { onSelect(left) },
+                label = { Text(label) },
+                border = stratoFilterChipBorder(onLeftEdge == left),
+                modifier = Modifier.testTag("capture_tab_side_${label.lowercase()}")
+            )
         }
     }
 }

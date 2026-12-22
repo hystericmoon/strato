@@ -1,12 +1,26 @@
 <resources>
     <string name="app_name">Strato</string>
     <string name="share_activity_label">Save to Strato</string>
-    <string name="notification_channel_bubble_name">Floating Save Bubble</string>
-    <string name="notification_channel_bubble_desc">Keeps the right-edge save bubble active across apps</string>
-    <string name="notification_bubble_title">Strato Bubble Active</string>
-    <string name="notification_bubble_text">Tap the right-edge pill anytime to save links, notes, or images.</string>
+    <string name="notification_channel_bubble_name">Edge tab</string>
+    <string name="notification_channel_bubble_desc">Keeps the edge tab available across apps</string>
+    <string name="notification_bubble_title">Strato edge tab is on</string>
+    <string name="notification_bubble_text">Slide in or tap the tab at the edge of the screen to save.</string>
     <string name="notification_action_open">Open Library</string>
-    <string name="notification_action_stop">Stop Bubble</string>
+    <string name="notification_action_stop">Turn off</string>
+
+    <!-- Edge tab. -->
+    <string name="edge_tab_description">Strato, show save button</string>
+    <string name="edge_tab_state_pending">%1$d waiting to sync</string>
+    <string name="edge_tab_state_screenshot">screenshot ready</string>
+    <string name="edge_tab_move_up">Move up</string>
+    <string name="edge_tab_move_down">Move down</string>
+    <string name="edge_tab_move_left">Move to left edge</string>
+    <string name="edge_tab_move_right">Move to right edge</string>
+    <string name="edge_tab_save">Save</string>
+    <string name="edge_tab_save_screenshot">Save screenshot</string>
+    <string name="edge_tab_save_description">Save to Strato</string>
+    <string name="edge_tab_save_screenshot_description">Save screenshot to Strato</string>
+    <string name="edge_tab_dismiss_screenshot">Dismiss screenshot</string>
 
     <!-- Save sheet. Mirrors SAVE_COPY in packages/shared/src/models.ts. -->
     <string name="save_sheet_heading">Save reference</string>

@@ -219,7 +219,7 @@ fun VaultScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isBubbleRunning) "Edge Bubble Active" else "Floating Save Bubble",
+                                text = if (isBubbleRunning) "Edge tab is on" else "Edge tab",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
@@ -791,7 +791,7 @@ private fun VaultEmptyStateCard(
                 text = when {
                     hasFilters -> "Clear your search or switch filters to view saved references."
                     !isSignedIn -> "Save links, notes, and screenshots on this device now, or sign in via Settings to sync."
-                    else -> "Tap Save below, share from any app, or turn on the edge bubble."
+                    else -> "Tap Save below, share from any app, or turn on the edge tab."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -138,10 +138,10 @@ export function ModalDialog({
       window.removeEventListener('keydown', onKeyDown, true);
       openStack.splice(openStack.indexOf(dialog), 1);
       if (dialog.open) dialog.close();
-      if (opener && opener.isConnected) {
+      if (opener && opener.isConnected && opener !== document.body) {
         opener.focus();
       } else {
-        // The opener was removed (for example the item it opened was deleted).
+        // No opener to return to: it was removed (deleted item) or the dialog came from a deep link.
         document.getElementById('main-content')?.focus();
       }
     };

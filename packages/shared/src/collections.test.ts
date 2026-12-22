@@ -178,3 +178,16 @@ test('parseTagsInput normalizes and deduplicates comma-separated tags', () => {
     'editorial',
   ]);
 });
+
+test('filterItems search matches the note', () => {
+  const noted = items.map((item) =>
+    item.id === 'i1' ? { ...item, note: 'Reuse this joinery detail' } : item
+  );
+  const found = filterItems(noted, collections, {
+    quickFilter: 'all',
+    collectionId: null,
+    selectedTags: [],
+    searchQuery: 'JOINERY',
+  });
+  assert.deepEqual(found.map((item) => item.id), ['i1']);
+});

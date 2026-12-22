@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { SAVE_COPY } from '@strato/shared';
 import { LayoutGrid, List, Menu, Moon, Plus, Search, Sun, X } from 'lucide-react';
 import type { ThemeMode, ViewMode } from '../types/ui';
 
@@ -56,7 +57,7 @@ export function TopAppBar({
               aria-hidden="true"
             />
             <label htmlFor="workspace-search" className="sr-only">
-              Search bookmarks, descriptions, URLs, and tags
+              Search references, notes, descriptions, URLs, and tags
             </label>
             <input
               ref={searchInputRef}
@@ -67,7 +68,7 @@ export function TopAppBar({
               spellCheck={false}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search items, domains, or #tags..."
+              placeholder="Search references, domains, or #tags..."
               className="w-full min-w-0 h-11 sm:h-9 pl-9 pr-11 sm:pr-16 rounded-lg bg-[var(--bg-surface)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm border border-[var(--border-input)] focus:border-[var(--accent)] ui-transition"
             />
             {searchQuery ? (
@@ -146,7 +147,7 @@ export function TopAppBar({
             className="min-h-[44px] sm:min-h-[36px] px-3 sm:px-3.5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] active:scale-[0.98] text-sm font-medium inline-flex items-center gap-1.5 ui-transition whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Capture</span>
+            <span>{SAVE_COPY.save}</span>
           </button>
         </div>
       </div>

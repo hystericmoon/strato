@@ -21,6 +21,8 @@ export interface CreateItemInput {
   url: string | null;
   title: string;
   description: string | null;
+  /** Why the user saved it, in their own words. */
+  note: string | null;
   /** External og:image of a link. Never a storage URL. */
   image_url: string | null;
   /** Object path in the private media bucket (image items). */
@@ -31,5 +33,5 @@ export interface CreateItemInput {
 
 export type UpdateItemInput = Pick<
   ItemUpdate,
-  'collection_id' | 'url' | 'title' | 'description' | 'image_url' | 'tags' | 'is_favorite'
+  'collection_id' | 'url' | 'title' | 'description' | 'note' | 'image_url' | 'tags' | 'is_favorite'
 >;

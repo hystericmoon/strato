@@ -16,11 +16,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type {
-  CollectionNode,
-  QuickCounts,
-  QuickFilter,
-  TagStat,
+import {
+  SAVE_COPY,
+  type CollectionNode,
+  type QuickCounts,
+  type QuickFilter,
+  type TagStat,
 } from '@strato/shared';
 import type { AppUser, ThemeMode } from '../types/ui';
 import { CollectionIcon } from './CollectionIcon';
@@ -98,9 +99,9 @@ export function NavigationDrawer({
     count: number;
     icon: typeof Layers;
   }[] = [
-    { id: 'all', label: 'All Items', count: quickCounts.all, icon: Layers },
+    { id: 'all', label: 'All References', count: quickCounts.all, icon: Layers },
     { id: 'favorites', label: 'Favorites', count: quickCounts.favorites, icon: Heart },
-    { id: 'unsorted', label: 'Unsorted', count: quickCounts.unsorted, icon: Inbox },
+    { id: 'unsorted', label: SAVE_COPY.inbox, count: quickCounts.unsorted, icon: Inbox },
   ];
 
   function renderCollectionNode(node: CollectionNode, idPrefix: string) {
@@ -323,7 +324,7 @@ export function NavigationDrawer({
 
             {collectionTree.length === 0 ? (
               <p className="px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-                No collections yet. Create one to group related bookmarks.
+                No collections yet. Create one to group related references.
               </p>
             ) : (
               <ul role="list" className="space-y-0.5">
@@ -369,7 +370,7 @@ export function NavigationDrawer({
 
             {tagStats.length === 0 ? (
               <p className="px-2.5 text-xs text-[var(--text-muted)]">
-                Tags from saved items appear here.
+                Tags from saved references appear here.
               </p>
             ) : (
               <div

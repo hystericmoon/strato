@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { focusAfterRemoval } from '../lib/focus';
 import { ExternalLink, FileText, Globe, Heart, Image as ImageIcon, Trash2 } from 'lucide-react';
-import { getDomain, isSafeDisplayUrl, type Collection, type Item } from '@strato/shared';
+import { getDomain, isSafeDisplayUrl, type Collection, type Item, SAVE_COPY } from '@strato/shared';
 
 interface MasonryGridProps {
   items: Item[];
@@ -58,6 +58,8 @@ function ShowcaseCard({
   const badgeChar = (domain || item.title || 'S').charAt(0).toUpperCase();
 
   const actionLabelBase = item.title;
+  // The user's own words beat scraped ones.
+  const snippet = item.note || item.description;
 
   return (
     <article
@@ -102,9 +104,9 @@ function ShowcaseCard({
               >
                 {item.title}
               </p>
-              {item.description && (
+              {snippet && (
                 <p className="text-xs text-[var(--text-secondary)] line-clamp-3 leading-relaxed">
-                  {item.description}
+                  {snippet}
                 </p>
               )}
             </div>
@@ -140,9 +142,9 @@ function ShowcaseCard({
             </span>
           </div>
 
-          {safeCoverUrl && item.description && (
+          {safeCoverUrl && snippet && (
             <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-              {item.description}
+              {snippet}
             </p>
           )}
         </div>
@@ -153,7 +155,7 @@ function ShowcaseCard({
               {domain && <span className="font-mono-code truncate">{domain}</span>}
               {domain && collectionName && <span aria-hidden="true">·</span>}
               {collectionName && <span className="truncate">{collectionName}</span>}
-              {!domain && !collectionName && <span>Unsorted</span>}
+              {!domain && !collectionName && <span>{SAVE_COPY.inbox}</span>}
             </div>
             <span className="font-mono-code tabular-nums whitespace-nowrap shrink-0">
               {formatShortDate(item.created_at)}
@@ -241,7 +243,7 @@ export function MasonryGrid({
   return (
     <ul
       role="list"
-      aria-label="Saved items"
+      aria-label="Saved references"
       data-testid="masonry-grid"
       className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5"
     >

@@ -6,6 +6,7 @@ import {
   isSafeDisplayUrl,
   type Collection,
   type Item,
+  SAVE_COPY,
 } from '@strato/shared';
 import type { CompressedImageResult } from '@strato/shared';
 import type { StratoClient } from '../lib/supabase';
@@ -43,6 +44,8 @@ export function useWorkspaceData({
   const [collections, setCollections] = useState<Collection[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Whose data is in state. `loading` alone is false for one render between sign-in and the fetch. */
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Deduplicate realtime INSERT echoes created by this tab so only external saves trigger the sync snackbar.
@@ -74,6 +77,7 @@ export function useWorkspaceData({
     if (!user || !supabase) {
       setCollections([]);
       setItems([]);
+      setLoadedUserId(null);
       setLoading(false);
       return;
     }
@@ -102,6 +106,7 @@ export function useWorkspaceData({
 
       setCollections(colRes.data ?? []);
       setItems((itemRes.data ?? []).map(normalizeItem));
+      setLoadedUserId(user.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to load workspace data.';
       setError(msg);
@@ -364,7 +369,7 @@ export function useWorkspaceData({
 
   const createItem = useCallback(
     async (input: CreateItemInput): Promise<Item> => {
-      if (!user || !supabase) throw new Error('Sign in to save items.');
+      if (!user || !supabase) throw new Error('Sign in to save references.');
 
       const { data, error: insertError } = await supabase
         .from('items')
@@ -374,6 +379,7 @@ export function useWorkspaceData({
           url: input.url,
           title: input.title.trim(),
           description: input.description?.trim() || null,
+          note: input.note?.trim() || null,
           image_url: input.image_url,
           media_path: input.media_path,
           tags: input.tags,
@@ -395,7 +401,7 @@ export function useWorkspaceData({
       setItems((prev) =>
         prev.some((i) => i.id === created.id) ? prev : [created, ...prev]
       );
-      onNotify('Saved to board');
+      onNotify(SAVE_COPY.saved);
       return created;
     },
     [supabase, user, onNotify]
@@ -474,6 +480,7 @@ export function useWorkspaceData({
     collections,
     items,
     loading,
+    loadedUserId,
     error,
     reload: loadData,
     createCollection,

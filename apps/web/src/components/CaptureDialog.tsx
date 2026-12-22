@@ -28,6 +28,8 @@ import {
   isValidHttpUrl,
   normalizeUrl,
   parseTagsInput,
+  ITEM_NOTE_MAX_LENGTH,
+  SAVE_COPY,
   type Collection,
   type CompressedImageResult,
   type Item,
@@ -77,7 +79,13 @@ export function CaptureDialog({
   const [activeTab, setActiveTab] = useState<ItemType>(initialTab);
   const [rawUrl, setRawUrl] = useState('');
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  // The Note tab's body and the Link tab's scraped summary are separate, so a fetch never fills a note.
+  const [noteBody, setNoteBody] = useState('');
+  const [pageSummary, setPageSummary] = useState('');
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryTyped = useRef(false);
+  /** `items.note`: why the user is saving a link or image. */
+  const [note, setNote] = useState('');
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null);
   const [collectionId, setCollectionId] = useState<string>(defaultCollectionId ?? '');
   const [tagsText, setTagsText] = useState('');
@@ -112,6 +120,14 @@ export function CaptureDialog({
     target?.focus();
   }
 
+  function selectTab(tab: ItemType) {
+    // A summary the user typed is shown again when they come back to it.
+    if (summaryTyped.current) setSummaryOpen(true);
+    setActiveTab(tab);
+    setErrorMessage(null);
+    setErrorField(null);
+  }
+
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     const keys: Record<string, number> = {
       ArrowRight: (index + 1) % CAPTURE_TABS.length,
@@ -123,9 +139,7 @@ export function CaptureDialog({
     if (next === undefined) return;
     e.preventDefault();
     const tab = CAPTURE_TABS[next];
-    setActiveTab(tab.id);
-    setErrorMessage(null);
-    setErrorField(null);
+    selectTab(tab.id);
     tabRefs.current[tab.id]?.focus();
   }
 
@@ -134,7 +148,11 @@ export function CaptureDialog({
     setActiveTab(initialPastedFile ? 'image' : initialTab);
     setRawUrl('');
     setTitle('');
-    setDescription('');
+    setNoteBody('');
+    setPageSummary('');
+    setSummaryOpen(false);
+    summaryTyped.current = false;
+    setNote('');
     setCoverImageUrl(null);
     setCollectionId(defaultCollectionId ?? '');
     setTagsText('');
@@ -184,8 +202,8 @@ export function CaptureDialog({
       if (payload.title) {
         setTitle(payload.title);
       }
-      if (payload.description) {
-        setDescription(payload.description);
+      if (payload.description && !summaryTyped.current) {
+        setPageSummary(payload.description);
       }
       if (payload.image_url && isSafeDisplayUrl(payload.image_url)) {
         setCoverImageUrl(payload.image_url);
@@ -272,7 +290,8 @@ export function CaptureDialog({
           collection_id: targetCollectionId,
           url: cleanUrl,
           title: finalTitle,
-          description: description.trim() || null,
+          description: pageSummary.trim() || null,
+          note: note.trim() || null,
           image_url: coverImageUrl && isSafeDisplayUrl(coverImageUrl) ? coverImageUrl : null,
           media_path: null,
           tags: parsedTags,
@@ -280,7 +299,7 @@ export function CaptureDialog({
         });
         if (mounted.current) onClose();
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Failed to save bookmark.');
+        setErrorMessage(err instanceof Error ? err.message : 'Failed to save reference.');
       } finally {
         setSaving(false);
       }
@@ -302,7 +321,8 @@ export function CaptureDialog({
           collection_id: targetCollectionId,
           url: null,
           title: finalTitle,
-          description: description.trim() || null,
+          description: null,
+          note: note.trim() || null,
           image_url: null,
           media_path: mediaPath,
           tags: parsedTags,
@@ -329,7 +349,8 @@ export function CaptureDialog({
         collection_id: targetCollectionId,
         url: null,
         title: title.trim(),
-        description: description.trim() || null,
+        description: noteBody.trim() || null,
+        note: null,
         image_url: null,
         media_path: null,
         tags: parsedTags,
@@ -348,7 +369,9 @@ export function CaptureDialog({
   const dirty =
     rawUrl !== '' ||
     title !== '' ||
-    description !== '' ||
+    noteBody !== '' ||
+    pageSummary !== '' ||
+    note !== '' ||
     tagsText !== '' ||
     isFavorite ||
     collectionId !== (defaultCollectionId ?? '') ||
@@ -367,16 +390,16 @@ export function CaptureDialog({
         <div className="flex items-start justify-between gap-4 mb-5">
           <div>
             <h2 id="capture-dialog-title" className="studio-heading-md">
-              Capture item
+              {SAVE_COPY.heading}
             </h2>
             <p className="text-sm text-[var(--text-secondary)] mt-0.5">
-              Save a bookmark URL, compressed image, or reference note.
+              Save a link, an image or a note.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close capture dialog"
+            aria-label="Close save dialog"
             className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -385,7 +408,7 @@ export function CaptureDialog({
 
         <div
           role="tablist"
-          aria-label="Capture type"
+          aria-label="Reference type"
           className="grid grid-cols-3 p-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] gap-1 mb-5"
         >
           {CAPTURE_TABS.map((tab, index) => {
@@ -404,11 +427,7 @@ export function CaptureDialog({
                 aria-controls="capture-panel"
                 tabIndex={active ? 0 : -1}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  setErrorMessage(null);
-                  setErrorField(null);
-                }}
+                onClick={() => selectTab(tab.id)}
                 className={`min-h-[44px] sm:min-h-[36px] rounded-md inline-flex items-center justify-center gap-2 text-sm font-medium ui-transition whitespace-nowrap ${
                   active
                     ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
@@ -431,7 +450,7 @@ export function CaptureDialog({
                   htmlFor="capture-url"
                   className="block text-sm font-medium text-[var(--text-primary)]"
                 >
-                  Bookmark URL
+                  Link URL
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -625,18 +644,37 @@ export function CaptureDialog({
             </div>
           )}
 
+          {activeTab === 'note' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="capture-description"
+                className="block text-sm font-medium text-[var(--text-primary)]"
+              >
+                Note content
+              </label>
+              <textarea
+                id="capture-description"
+                rows={4}
+                data-autofocus
+                value={noteBody}
+                onChange={(e) => setNoteBody(e.target.value)}
+                placeholder="Write down design observations, quotes, or reminders..."
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] resize-y ui-transition"
+              />
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label
               htmlFor="capture-title"
               className="block text-sm font-medium text-[var(--text-primary)]"
             >
-              Title
+              {SAVE_COPY.title}
             </label>
             <input
               ref={titleRef}
               id="capture-title"
               type="text"
-              data-autofocus={activeTab === 'note' ? true : undefined}
               aria-invalid={errorField === 'title' ? true : undefined}
               aria-describedby={errorField === 'title' ? 'capture-error' : undefined}
               value={title}
@@ -652,26 +690,24 @@ export function CaptureDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="capture-description"
-              className="block text-sm font-medium text-[var(--text-primary)]"
-            >
-              {activeTab === 'note' ? 'Note content' : 'Description'}
-            </label>
-            <textarea
-              id="capture-description"
-              rows={activeTab === 'note' ? 4 : 2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder={
-                activeTab === 'note'
-                  ? 'Write down design observations, quotes, or reminders...'
-                  : 'Optional summary or visual note'
-              }
-              className="w-full px-3.5 py-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] resize-y ui-transition"
-            />
-          </div>
+          {activeTab !== 'note' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="capture-why"
+                className="block text-sm font-medium text-[var(--text-primary)]"
+              >
+                {SAVE_COPY.note}
+              </label>
+              <textarea
+                id="capture-why"
+                rows={2}
+                maxLength={ITEM_NOTE_MAX_LENGTH}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] resize-y ui-transition"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -679,7 +715,7 @@ export function CaptureDialog({
                 htmlFor="capture-collection"
                 className="block text-sm font-medium text-[var(--text-primary)]"
               >
-                Collection
+                {SAVE_COPY.collection}
               </label>
               <select
                 id="capture-collection"
@@ -687,7 +723,7 @@ export function CaptureDialog({
                 onChange={(e) => setCollectionId(e.target.value)}
                 className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
               >
-                <option value="">Unsorted</option>
+                <option value="">{SAVE_COPY.inbox}</option>
                 {collections.map((col) => (
                   <option key={col.id} value={col.id}>
                     {col.name}
@@ -701,18 +737,44 @@ export function CaptureDialog({
                 htmlFor="capture-tags"
                 className="block text-sm font-medium text-[var(--text-primary)]"
               >
-                Tags (comma separated)
+                {SAVE_COPY.tags}
               </label>
               <input
                 id="capture-tags"
                 type="text"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
+                aria-describedby="capture-tags-hint"
                 placeholder="architecture, typography, layout"
                 className="w-full h-11 sm:h-10 px-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] text-sm focus:border-[var(--accent)] ui-transition"
               />
+              <p id="capture-tags-hint" className="text-xs text-[var(--text-secondary)]">
+                {SAVE_COPY.tagsHint}
+              </p>
             </div>
           </div>
+
+          {activeTab === 'link' && (
+            <details
+              open={summaryOpen}
+              onToggle={(e) => setSummaryOpen(e.currentTarget.open)}
+            >
+              <summary className="min-h-6 py-1 cursor-pointer select-none text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+                Page summary
+              </summary>
+              <textarea
+                id="capture-summary"
+                aria-label="Page summary"
+                rows={3}
+                value={pageSummary}
+                onChange={(e) => {
+                  summaryTyped.current = true;
+                  setPageSummary(e.target.value);
+                }}
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] resize-y ui-transition"
+              />
+            </details>
+          )}
 
           {errorMessage && (
             <div
@@ -755,7 +817,7 @@ export function CaptureDialog({
                 disabled={saving || compressing}
                 className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium disabled:opacity-55 ui-transition"
               >
-                {saving ? 'Saving...' : 'Save item'}
+                {saving ? SAVE_COPY.saving : SAVE_COPY.save}
               </button>
             </div>
           </div>

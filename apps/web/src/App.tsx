@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import {
+  SAVE_COPY,
   SCRAPE_FUNCTION,
   buildCollectionTree,
   computeQuickCounts,
@@ -11,6 +12,7 @@ import {
   type QuickFilter,
   type ScrapeResult,
 } from '@strato/shared';
+import { parseItemParam, stripItemParam } from './lib/deepLink';
 import { initSupabase, type StratoClient } from './lib/supabase';
 import type { AppUser, ThemeMode, ViewMode } from './types/ui';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
@@ -77,6 +79,8 @@ export default function App() {
   const [collectionDialogParentId, setCollectionDialogParentId] = useState<string | null>(null);
   const [activeItem, setActiveItem] = useState<Item | null>(null);
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+  // `/?item=<uuid>`: read once, resolved after sign-in and the first load.
+  const [linkedItem, setLinkedItem] = useState(() => parseItemParam(window.location.search));
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -155,7 +159,7 @@ export default function App() {
 
   const handleItemSynced = useCallback(
     (syncedItem: Item) => {
-      showSnackbar('New item synced', 'View', () => setActiveItem(syncedItem));
+      showSnackbar('New reference synced', 'View', () => setActiveItem(syncedItem));
     },
     [showSnackbar]
   );
@@ -171,6 +175,7 @@ export default function App() {
     collections,
     items,
     loading,
+    loadedUserId,
     error,
     reload,
     createCollection,
@@ -190,20 +195,42 @@ export default function App() {
     onNotify: handleNotify,
   });
 
+  useEffect(() => {
+    if (!user || loadedUserId !== user.id || linkedItem.kind === 'none') return;
+    setLinkedItem({ kind: 'none' });
+    const found =
+      linkedItem.kind === 'id'
+        ? items.find((item) => item.id.toLowerCase() === linkedItem.id)
+        : undefined;
+    if (found) {
+      setActiveItem(found);
+      return;
+    }
+    window.history.replaceState(window.history.state, '', stripItemParam(window.location.href));
+    showSnackbar("That reference was deleted or isn't in this account.");
+  }, [user, loadedUserId, linkedItem, items, showSnackbar]);
+
+  const closeDetail = useCallback(() => {
+    setActiveItem(null);
+    if (parseItemParam(window.location.search).kind !== 'none') {
+      window.history.replaceState(window.history.state, '', stripItemParam(window.location.href));
+    }
+  }, []);
+
   const handleDeleteItem = useCallback(
     async (itemId: string) => {
       try {
         await softDeleteItem(itemId);
       } catch (err) {
-        showSnackbar(err instanceof Error ? err.message : 'Unable to delete item.');
+        showSnackbar(err instanceof Error ? err.message : 'Unable to delete reference.');
         return;
       }
       showSnackbar(
-        'Moved to trash',
+        'Deleted',
         'Undo',
         () => {
           void restoreItem(itemId).catch((err) =>
-            showSnackbar(err instanceof Error ? err.message : 'Unable to restore item.')
+            showSnackbar(err instanceof Error ? err.message : 'Unable to restore reference.')
           );
         }
       );
@@ -345,8 +372,8 @@ export default function App() {
       return collectionsById.get(selectedCollectionId)?.name ?? 'Collection';
     }
     if (quickFilter === 'favorites') return 'Favorites';
-    if (quickFilter === 'unsorted') return 'Unsorted';
-    return 'All Items';
+    if (quickFilter === 'unsorted') return SAVE_COPY.inbox;
+    return 'All References';
   }, [selectedCollectionId, collectionsById, quickFilter]);
 
   function handleSelectQuickFilter(filter: QuickFilter) {
@@ -485,7 +512,7 @@ export default function App() {
                   data-testid="visible-item-count"
                   className="font-mono-code text-xs tabular-nums text-[var(--text-muted)]"
                 >
-                  {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
+                  {filteredItems.length} {filteredItems.length === 1 ? 'reference' : 'references'}
                 </span>
               </div>
 
@@ -511,7 +538,7 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <div
                 role="group"
-                aria-label="Filter by item type"
+                aria-label="Filter by reference type"
                 className="inline-flex items-center p-0.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] overflow-x-auto max-w-full"
               >
                 {typeTabs.map((tab) => {
@@ -557,7 +584,7 @@ export default function App() {
                   className="w-4 h-4 animate-spin text-[var(--accent)]"
                   aria-hidden="true"
                 />
-                <span>Loading your bookmarks and collections...</span>
+                <span>Loading your references and collections...</span>
               </div>
               <div
                 aria-hidden="true"
@@ -583,7 +610,7 @@ export default function App() {
               className="rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-fg)]/35 text-[var(--danger-text)] p-5 flex flex-wrap items-center justify-between gap-4"
             >
               <div>
-                <h2 className="text-sm font-semibold">Unable to load items</h2>
+                <h2 className="text-sm font-semibold">Unable to load references</h2>
                 <p className="text-sm mt-1">{error}</p>
               </div>
               <button
@@ -602,12 +629,12 @@ export default function App() {
               </div>
               <div className="space-y-1.5">
                 <h2 className="studio-heading-md text-[var(--text-primary)]">
-                  {hasActiveFilters ? 'No matching items' : 'Nothing saved here yet'}
+                  {hasActiveFilters ? 'No matching references' : 'Nothing saved here yet'}
                 </h2>
                 <p className="text-sm text-[var(--text-secondary)]">
                   {hasActiveFilters
-                    ? 'Try clearing your search query, item type tab, or selected tags.'
-                    : 'Capture a bookmark URL, paste an image from your clipboard, or write a quick reference note.'}
+                    ? 'Try clearing your search query, reference type tab, or selected tags.'
+                    : 'Save a link, paste an image from your clipboard, or save a quick note.'}
                 </p>
               </div>
               {hasActiveFilters ? (
@@ -629,7 +656,7 @@ export default function App() {
                   className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium inline-flex items-center gap-2 ui-transition"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
-                  <span>Capture first item</span>
+                  <span>Save first reference</span>
                 </button>
               )}
             </div>
@@ -707,7 +734,7 @@ export default function App() {
             item={activeItem}
             imageSrc={getImageSrc(activeItem)}
             collections={collections}
-            onClose={() => setActiveItem(null)}
+            onClose={closeDetail}
             onUpdate={updateItem}
             onDelete={handleDeleteItem}
           />

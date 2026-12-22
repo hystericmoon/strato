@@ -140,6 +140,8 @@ export function selectAreaOverlay(
     }
 
     function handle(event: Event) {
+      // Only real input counts; a page's own scripted events must not make a selection.
+      if (!event.isTrusted) return;
       event.stopImmediatePropagation();
       if (event.cancelable) event.preventDefault();
       if (done) return;

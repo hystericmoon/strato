@@ -51,3 +51,12 @@ test('never repeats server text', () => {
     assert.doesNotMatch(JSON.stringify(result), /raw server/);
   }
 });
+
+test('asking again within a minute says to wait a minute, not an hour', () => {
+  const error = {
+    status: 429,
+    code: 'over_email_send_rate_limit',
+    message: 'For security purposes, you can only request this after 42 seconds.',
+  };
+  assert.equal(resetRequestError(error), 'Wait a minute, then send it again.');
+});

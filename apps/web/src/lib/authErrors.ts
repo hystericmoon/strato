@@ -24,7 +24,9 @@ export function isNetworkError(error: unknown): boolean {
 }
 
 export function resetRequestError(error: unknown): string {
-  const { status, code } = shape(error);
+  const { status, code, message = '' } = shape(error);
+  // One email a minute per address: "you can only request this after 42 seconds".
+  if (/after \d+ seconds?/i.test(message)) return 'Wait a minute, then send it again.';
   if (status === 429 || code === 'over_email_send_rate_limit') {
     return 'Too many reset emails right now. Try again in an hour.';
   }

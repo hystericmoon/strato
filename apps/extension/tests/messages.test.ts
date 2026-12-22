@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMessageListener } from '@/lib/handlers';
+import { createMessageListener, dispatchMessage } from '@/lib/handlers';
 import { isTrustedSender } from '@/lib/messages';
 import { setup } from './helpers';
 
@@ -44,6 +44,29 @@ describe('message listener', () => {
     });
     expect(result.ok).toBe(true);
     expect(result.config).toBeTruthy();
+  });
+
+  it('remembers the collection of a successful save only, and forgets it on sign-out', async () => {
+    const { ctx, api } = setup();
+    const auth = Object.assign(api, { signIn: vi.fn(), signOut: vi.fn(), getSession: vi.fn(async () => null), refresh: vi.fn() });
+    const deps = { storage: ctx.storage, configured: true, getContext: () => ({ ...ctx, api: auth }) };
+    const save = (collection_id: string | null) =>
+      dispatchMessage({ type: 'SAVE_CURRENT_TAB', payload: { url: 'https://a.test/', collection_id } }, deps);
+    const remembered = async () => {
+      const s = await ctx.storage.getSyncState();
+      return [s.last_collection_id, s.recent_collection_ids];
+    };
+
+    await save('a');
+    await save('b');
+    vi.spyOn(api, 'createItem').mockRejectedValueOnce(new Error('offline'));
+    await expect(save('c')).rejects.toThrow('offline');
+    expect(await remembered()).toEqual(['b', ['b', 'a']]);
+    await save(null);
+    expect(await remembered()).toEqual([null, ['b', 'a']]);
+
+    await dispatchMessage({ type: 'SIGN_OUT' }, deps);
+    expect(await remembered()).toEqual([null, []]);
   });
 
   it('turns thrown errors into failures', async () => {

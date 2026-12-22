@@ -6,8 +6,10 @@ import { $, applyTheme, setStatus, withBusy } from '@/lib/ui';
 
 const storage = createStorage();
 
-const status = $<HTMLDivElement>('status');
-const themeSelect = $<HTMLSelectElement>('themeSelect');
+const notices = $<HTMLDivElement>('notices');
+const themeRadios = document.querySelectorAll<HTMLInputElement>('input[name=theme]');
+const importBtn = $<HTMLButtonElement>('importBtn');
+const importNotices = $<HTMLDivElement>('importNotices');
 const settingsForm = $<HTMLFormElement>('settingsForm');
 const intervalInput = $<HTMLInputElement>('syncIntervalInput');
 const rootInput = $<HTMLInputElement>('rootFolderInput');
@@ -21,7 +23,7 @@ const sessionMeta = $<HTMLDivElement>('sessionMeta');
 const refreshBtn = $<HTMLButtonElement>('refreshBtn');
 const signOutBtn = $<HTMLButtonElement>('signOutBtn');
 
-const say = (text: string, variant: 'success' | 'error' = 'success') => setStatus(status, text, variant);
+const say = (text: string, variant: 'success' | 'error' = 'success') => setStatus(notices, text, variant);
 const failure = (res: unknown, fallback: string) => (res as Failure).error || fallback;
 
 function renderProject() {
@@ -46,7 +48,7 @@ async function hydrate() {
     const state = res as StateResponse;
     intervalInput.value = String(state.config.syncIntervalMinutes);
     rootInput.value = state.config.rootFolderName;
-    themeSelect.value = state.config.theme;
+    themeRadios.forEach((r) => (r.checked = r.value === state.config.theme));
     applyTheme(state.config.theme);
     renderSession(state.session);
   } else {
@@ -56,10 +58,24 @@ async function hydrate() {
   }
 }
 
-themeSelect.addEventListener('change', async () => {
-  const theme = themeSelect.value as Theme;
-  applyTheme(theme);
-  await storage.setConfig({ theme });
+themeRadios.forEach((radio) =>
+  radio.addEventListener('change', async () => {
+    if (!radio.checked) return;
+    const theme = radio.value as Theme;
+    applyTheme(theme);
+    await storage.setConfig({ theme });
+  }),
+);
+
+importBtn.addEventListener('click', async () => {
+  setStatus(importNotices, 'Importing your Chrome bookmarks\u2026');
+  const res = await withBusy(importBtn, 'Importing\u2026', () =>
+    send<{ ok: true; importedCollections: number; importedBookmarks: number }>({ type: 'IMPORT_CHROME_BOOKMARKS' }),
+  );
+  if (res.ok) {
+    const r = res as { importedCollections: number; importedBookmarks: number };
+    setStatus(importNotices, `Imported ${r.importedCollections} folders and ${r.importedBookmarks} bookmarks.`);
+  } else setStatus(importNotices, failure(res, 'Import failed.'), 'error');
 });
 
 settingsForm.addEventListener('submit', async (event) => {

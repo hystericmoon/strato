@@ -9,6 +9,7 @@
 import { SYNC_PAGE_SIZE, type Collection, type Item } from '@strato/shared';
 import { Mirror } from './mirror';
 import { serialize } from './mutex';
+import { addRecentCollection } from './popup-state';
 import type { CachedCollection, Storage, SyncState, SyncSummary } from './storage';
 import type { BookmarkNode, BookmarksApi, StratoApi } from './types';
 import { errorMessage, parseTagsInput, validateHttpUrl } from './util';
@@ -307,7 +308,12 @@ export async function saveCurrentTab(ctx: SyncContext, payload: SavePayload, own
       parentId,
       remoteParent: collectionId,
     });
-    await ctx.storage.setSyncState({ nodes: mirror.toRecord(), last_error: null });
+    await ctx.storage.setSyncState({
+      nodes: mirror.toRecord(),
+      last_error: null,
+      last_collection_id: collectionId,
+      recent_collection_ids: addRecentCollection(state.recent_collection_ids, collectionId),
+    });
     return item;
   });
   if (result.skipped) throw new Error('Another sync operation is running. Try again in a moment.');

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { filterItems } from './collections.ts';
-import { itemPatterns, itemPlatform, parseSearch, type FindCriteria } from './find.ts';
+import { COLOR_FAMILIES } from './colors.ts';
+import { SWATCHES, availableFacets, itemPatterns, itemPlatform, parseSearch, type FindCriteria } from './find.ts';
 import type { Item } from './models.ts';
 
 let n = 0;
@@ -72,4 +73,17 @@ test('filters: any within a group, all groups together', () => {
   assert.deepEqual(find(library, '', { patterns: ['pricing', 'onboarding'] }), ['Stripe pricing', 'One question per screen']);
   assert.deepEqual(find(library, '', { patterns: ['pricing', 'onboarding'], colors: ['teal'] }), ['One question per screen']);
   assert.deepEqual(find(library, '', { platform: 'web' }), []);
+});
+
+test('availableFacets lists only what occurs, in vocabulary order', () => {
+  const facets = availableFacets([
+    item({ title: 'Pricing page', platform: 'web', colors: ['blue', 'red'] }),
+    item({ patterns: ['onboarding'], platform: 'mobile', colors: ['red'] }),
+  ]);
+  assert.deepEqual(facets, { patterns: ['onboarding', 'pricing'], platforms: ['mobile', 'web'], colors: ['red', 'blue'] });
+  assert.deepEqual(availableFacets([]), { patterns: [], platforms: [], colors: [] });
+});
+
+test('every colour family has a swatch', () => {
+  assert.deepEqual(Object.keys(SWATCHES), [...COLOR_FAMILIES]);
 });

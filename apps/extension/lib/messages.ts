@@ -1,3 +1,4 @@
+import type { Collection, Item } from '@strato/shared';
 import { browser } from 'wxt/browser';
 import type { Config, SyncState } from './storage';
 import type { SessionSummary } from './types';
@@ -14,7 +15,21 @@ export type Message =
   | { type: 'FIND_SAVED'; url: string }
   | { type: 'SIGN_IN'; email: string; password: string }
   | { type: 'SIGN_OUT' }
-  | { type: 'REFRESH_SESSION' };
+  | { type: 'REFRESH_SESSION' }
+  | { type: 'LOAD_LIBRARY' }
+  | { type: 'SIGN_MEDIA'; paths: string[] };
+
+export interface LibraryResponse {
+  ok: true;
+  userId: string;
+  items: Item[];
+  collections: Collection[];
+}
+
+export interface SignMediaResponse {
+  ok: true;
+  urls: Record<string, string>;
+}
 
 export interface StateResponse {
   ok: true;
@@ -26,7 +41,7 @@ export interface StateResponse {
 
 export type Failure = { ok: false; error?: string; reason?: string; skipped?: boolean };
 
-/** Typed wrapper used by popup/options. */
+/** Typed wrapper used by popup, options and the side panel. */
 export async function send<T = { ok: true }>(message: Message): Promise<T | Failure> {
   try {
     return (await browser.runtime.sendMessage(message)) as T | Failure;

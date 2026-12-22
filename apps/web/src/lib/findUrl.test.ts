@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_FIND_CRITERIA } from '@strato/shared';
-import { parseFindParams, withFindParams } from './findUrl.ts';
+import { NO_FIND_CRITERIA, parseFindParams, withFindParams } from '@strato/shared';
 import { stripItemParam } from './deepLink.ts';
 
 const none = { find: NO_FIND_CRITERIA, q: '' };

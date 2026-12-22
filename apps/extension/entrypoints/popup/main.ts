@@ -30,6 +30,8 @@ const webApp = webAppUrl();
 let page: { tabId: number | undefined; url: string } = { tabId: undefined, url: '' };
 /** Set while a captured area is attached to this page. */
 let areaDraft: Draft | null = null;
+/** Looked up ahead of the click: sidePanel.open() must be the first thing the click does. */
+let panelWindowId: number | undefined;
 
 $('saveHeading').textContent = SAVE_COPY.heading;
 for (const [id, text] of [
@@ -182,7 +184,7 @@ async function hydrate() {
     await drafts.clear();
     draft = null;
   }
-  let tab: { id?: number; title?: string; url?: string } | undefined;
+  let tab: { id?: number; windowId?: number; title?: string; url?: string } | undefined;
   try {
     const fallback = new URLSearchParams(location.search).has('draft');
     if (fallback && draft) tab = await browser.tabs.get(draft.tabId);
@@ -199,6 +201,7 @@ async function hydrate() {
   applyTheme(state.config.theme);
   const view = selectPopupView({ state: { configured: state.configured, signedIn: Boolean(state.session) }, tabUrl: tab?.url });
   show(view);
+  if (view === 'ready' || view === 'unsupported-page') await offerFind(tab?.windowId);
   if (view !== 'ready') return;
   const url = tab!.url!;
   page = { tabId: tab!.id, url };
@@ -221,6 +224,20 @@ async function hydrate() {
   else if (state.syncState.last_error) say(state.syncState.last_error, 'error');
   void showAlreadySaved(url);
 }
+
+async function offerFind(windowId: number | undefined) {
+  if (!browser.sidePanel) return;
+  panelWindowId = windowId ?? (await browser.windows.getCurrent().catch(() => undefined))?.id;
+  $('findBtn').hidden = panelWindowId === undefined;
+}
+
+$('findBtn').addEventListener('click', () => {
+  if (panelWindowId === undefined) return;
+  browser.sidePanel.open({ windowId: panelWindowId }).then(
+    () => window.close(),
+    () => say('Could not open Find.', 'error'),
+  );
+});
 
 // Arrow keys move through a radio group, so they only show Area; closing the popup to select
 // needs a click, Space or the button.

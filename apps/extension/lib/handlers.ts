@@ -1,5 +1,6 @@
 import { createDraftStore, type DraftStore } from './draft';
-import { isTrustedSender, type Message, type StateResponse } from './messages';
+import { loadLibrary, signMedia, type LibraryApi } from './library';
+import { isTrustedSender, type LibraryResponse, type Message, type StateResponse } from './messages';
 import { saveArea } from './save-area';
 import { lookupUrls } from './saved';
 import type { Storage } from './storage';
@@ -16,7 +17,7 @@ export interface AuthApi {
 
 export interface HandlerDeps {
   /** Lazily built: throws when Supabase is not configured. */
-  getContext(): SyncContext & { api: SyncContext['api'] & AuthApi };
+  getContext(): SyncContext & { api: SyncContext['api'] & AuthApi & LibraryApi };
   storage: Storage;
   configured: boolean;
   drafts?: DraftStore;
@@ -63,10 +64,29 @@ export async function dispatchMessage(message: Message, deps: HandlerDeps): Prom
       return runIncrementalSync(ctx, 'popup-sync');
     case 'IMPORT_CHROME_BOOKMARKS':
       return importChromeBookmarks(ctx);
-    case 'SAVE_CURRENT_TAB':
-      return saveCurrentTab(ctx, message.payload);
-    case 'SAVE_AREA':
-      return saveArea(ctx, drafts(), message.payload ?? {});
+    case 'SAVE_CURRENT_TAB': {
+      const saved = await saveCurrentTab(ctx, message.payload);
+      await storage.markLibraryChanged();
+      return saved;
+    }
+    case 'SAVE_AREA': {
+      const saved = await saveArea(ctx, drafts(), message.payload ?? {});
+      await storage.markLibraryChanged();
+      return saved;
+    }
+    case 'LOAD_LIBRARY': {
+      // Throws when a refresh fails offline, which must not read as signed out.
+      const session = await ctx.api.getSession();
+      if (!session) return { ok: false, reason: 'signed-out' };
+      const library = await loadLibrary(ctx.api);
+      if ((await ctx.api.getSession())?.userId !== session.userId) {
+        return { ok: false, error: 'The account changed while loading.' };
+      }
+      const response: LibraryResponse = { ok: true, userId: session.userId, ...library };
+      return response;
+    }
+    case 'SIGN_MEDIA':
+      return { ok: true, urls: await signMedia(ctx.api, message.paths) };
     case 'FIND_SAVED': {
       const url = validateHttpUrl(message.url);
       const found = url ? await ctx.api.findItemByUrls(lookupUrls(String(message.url))) : null;

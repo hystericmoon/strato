@@ -8,10 +8,10 @@ import {
   type ColorFamily,
   type Item,
   SAVE_COPY,
+  SignedUrlCache,
 } from '@strato/shared';
 import type { CompressedImageResult } from '@strato/shared';
 import type { StratoClient } from '../lib/supabase';
-import { SignedUrlCache } from '../lib/mediaUrls';
 import { useColorBackfill } from './useColorBackfill';
 import type {
   AppUser,

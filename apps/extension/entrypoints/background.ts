@@ -12,6 +12,7 @@ import { errorMessage } from '@/lib/util';
 
 const SYNC_ALARM = 'strato-periodic-sync';
 const ICON = 'icons/icon128.png';
+const FIND_COMMAND = 'find-in-strato';
 
 export default defineBackground(() => {
   const storage = createStorage();
@@ -86,6 +87,7 @@ export default defineBackground(() => {
         const ctx = getContext();
         const { title } = await saveImageFromContextMenu(ctx.api, info, tab);
         await storage.setSyncState({ last_error: null });
+        await storage.markLibraryChanged();
         notify('Saved to Strato', title);
       } catch (err) {
         const message = errorMessage(err);
@@ -93,6 +95,12 @@ export default defineBackground(() => {
         notify('Could not save image', message);
       }
     })();
+  });
+
+  // Opening the panel needs the key press's user gesture, so nothing is awaited first.
+  browser.commands.onCommand.addListener((command, tab) => {
+    if (command !== FIND_COMMAND || tab?.windowId === undefined) return;
+    void browser.sidePanel.open({ windowId: tab.windowId });
   });
 
   browser.runtime.onMessage.addListener(

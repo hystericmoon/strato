@@ -174,3 +174,41 @@ export function searchScore(item: Item, query: SearchQuery): number {
   if (matched < (count <= 2 ? count : Math.ceil(count / 2))) return 0;
   return matched * 100 + weight / count;
 }
+
+/** The colour each family is shown as. Data, not theme: the same in light and dark. */
+export const SWATCHES: Record<ColorFamily, { name: string; hex: string; check: string }> = {
+  red: { name: 'Red', hex: '#dc2626', check: '#ffffff' },
+  orange: { name: 'Orange', hex: '#c2410c', check: '#ffffff' },
+  yellow: { name: 'Yellow', hex: '#d9a21b', check: '#18181b' },
+  green: { name: 'Green', hex: '#15803d', check: '#ffffff' },
+  teal: { name: 'Teal', hex: '#0f766e', check: '#ffffff' },
+  blue: { name: 'Blue', hex: '#1d4ed8', check: '#ffffff' },
+  violet: { name: 'Violet', hex: '#6d28d9', check: '#ffffff' },
+  pink: { name: 'Pink', hex: '#be185d', check: '#ffffff' },
+  black: { name: 'Black', hex: '#18181b', check: '#ffffff' },
+  white: { name: 'White', hex: '#f4f4f5', check: '#18181b' },
+};
+
+export interface Facets {
+  patterns: PatternId[];
+  platforms: PlatformId[];
+  colors: ColorFamily[];
+}
+
+/** The filter values that occur in these items, in vocabulary order. */
+export function availableFacets(items: Item[]): Facets {
+  const patterns = new Set<string>();
+  const platforms = new Set<string>();
+  const colors = new Set<string>();
+  for (const item of items) {
+    for (const p of itemPatterns(item).value) patterns.add(p);
+    const platform = itemPlatform(item).value;
+    if (platform) platforms.add(platform);
+    for (const c of itemColors(item)) colors.add(c);
+  }
+  return {
+    patterns: PATTERNS.map((p) => p.id).filter((id) => patterns.has(id)),
+    platforms: PLATFORMS.map((p) => p.id).filter((id) => platforms.has(id)),
+    colors: COLOR_FAMILIES.filter((c) => colors.has(c)),
+  };
+}

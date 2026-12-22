@@ -1,10 +1,6 @@
 /** The library filters in the address: `?pattern=a,b&platform=mobile&color=teal&q=...`. */
-import {
-  COLOR_FAMILIES,
-  PATTERNS,
-  PLATFORMS,
-  type FindCriteria,
-} from '@strato/shared';
+import { COLOR_FAMILIES } from './colors.ts';
+import { PATTERNS, PLATFORMS, type FindCriteria } from './find.ts';
 
 export interface FindState {
   find: FindCriteria;

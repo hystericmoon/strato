@@ -203,7 +203,7 @@ export function AuthScreen({
               </h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 {mode === 'signin'
-                  ? 'Access your synced collections, tags, and visual collections.'
+                  ? 'Access your synced references, collections and tags.'
                   : 'Register with your email to sync across desktop and mobile.'}
               </p>
             </div>

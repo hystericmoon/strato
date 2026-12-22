@@ -165,7 +165,7 @@ class StratoUpdateUiTest {
     @Test
     fun `the permission step explains and opens settings`() {
         showDialog(UpdateStep.NeedsPermission)
-        compose.onNodeWithText("Android asks for this because", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Allow Strato to install apps", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open settings").performClick()
         assertEquals(listOf("settings"), calls)
     }

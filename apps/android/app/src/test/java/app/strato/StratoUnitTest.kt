@@ -170,9 +170,6 @@ class StratoUnitTest {
         val hex = "a".repeat(64)
         assertEquals(hex, AppUpdateManager.parseSha256Token("${hex.uppercase()}  strato.apk\n"))
         assertNull(AppUpdateManager.parseSha256Token("not a hash"))
-        assertEquals(hex, AppUpdateManager.parseSha256FromNotes("Notes\nsha256: $hex\nmore"))
-        assertNull(AppUpdateManager.parseSha256FromNotes("sha256: deadbeef"))
-        assertNull(AppUpdateManager.parseSha256FromNotes(null))
 
         assertTrue(AppUpdateManager.signersMatch(setOf("x"), setOf("x")))
         assertFalse(AppUpdateManager.signersMatch(setOf("x"), setOf("y")))

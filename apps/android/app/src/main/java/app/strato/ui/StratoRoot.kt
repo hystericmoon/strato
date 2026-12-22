@@ -8,11 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -40,12 +42,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -60,7 +65,7 @@ import app.strato.ui.components.CaptureCardContent
 import app.strato.ui.components.StratoBottomBar
 import app.strato.ui.components.StratoNavIcon
 import app.strato.ui.components.StratoNavItem
-import app.strato.ui.components.UpdateAvailableDialog
+import app.strato.ui.components.UpdateDialogView
 import app.strato.ui.settings.SettingsScreen
 import app.strato.ui.vault.VaultScreen
 
@@ -73,6 +78,7 @@ object Routes {
     const val SETTINGS = "settings"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StratoRoot(viewModel: MainViewModel) {
     val context = LocalContext.current
@@ -88,12 +94,24 @@ fun StratoRoot(viewModel: MainViewModel) {
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isAuthBusy by viewModel.isAuthBusy.collectAsStateWithLifecycle()
     val isBubbleRunning by viewModel.isBubbleRunning.collectAsStateWithLifecycle()
-    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updates.state.collectAsStateWithLifecycle()
 
     var showQuickCaptureDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.onAppLaunched()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.updates.onResume() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.updates.onStop() }
+
+    // An update is only offered over a main screen nobody is busy with: not over another dialog
+    // (which takes window focus), the save sheet, or the keyboard.
+    val canOfferUpdate = LocalWindowInfo.current.isWindowFocused &&
+        !WindowInsets.isImeVisible &&
+        !showQuickCaptureDialog
+    LaunchedEffect(updateState.promptPending, canOfferUpdate) {
+        if (updateState.promptPending && canOfferUpdate) viewModel.updates.showPrompt()
     }
 
     LaunchedEffect(Unit) {
@@ -245,8 +263,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 onSignOut = viewModel::signOut,
                                 onToggleScreenshotPrompt = viewModel::setScreenshotAutoPrompt,
                                 onSelectThemeMode = viewModel::setThemeMode,
-                                onSaveUpdatePrefs = viewModel::saveUpdatePreferences,
-                                onCheckUpdatesNow = { endpoint -> viewModel.checkForUpdates(endpoint) }
+                                onToggleAutoUpdateCheck = viewModel.updates::setAutoCheck,
+                                onCheckUpdatesNow = viewModel.updates::checkNow
                             )
                         }
                     }
@@ -353,14 +371,14 @@ fun StratoRoot(viewModel: MainViewModel) {
         }
     }
 
-    updateState.updateInfo?.let { info ->
-        UpdateAvailableDialog(
-            updateInfo = info,
-            downloadProgress = updateState.downloadProgress,
-            downloadError = updateState.downloadError,
-            onDownloadAndInstall = viewModel::downloadAndInstallUpdate,
-            onOpenInBrowser = { viewModel.openExternalUrl(info.releasePageUrl) },
-            onDismiss = viewModel::dismissUpdateDialog
+    updateState.dialog?.let { dialog ->
+        UpdateDialogView(
+            dialog = dialog,
+            onUpdate = viewModel.updates::update,
+            onLater = viewModel.updates::later,
+            onCancel = viewModel.updates::cancel,
+            onOpenSettings = viewModel.updates::openPermissionSettings,
+            onInstall = viewModel.updates::install
         )
     }
 }

@@ -38,8 +38,7 @@ data class AppSettings(
     val bubbleOnLeftEdge: Boolean = false,
     val themeMode: String = "system",
     val dynamicColorEnabled: Boolean = true,
-    val githubReleaseEndpoint: String = "",
-    val checkUpdatesOnLaunch: Boolean = false,
+    val autoUpdateCheck: Boolean = true,
     val lastSyncEpochMillis: Long = 0L
 ) {
     val normalizedSupabaseUrl: String
@@ -69,6 +68,14 @@ data class AppSettings(
     }
 }
 
+data class UpdatePrefs(
+    val autoCheck: Boolean,
+    val lastCheckMillis: Long,
+    val availableUpdateJson: String?,
+    val snoozedVersion: Int,
+    val snoozedUntilMillis: Long
+)
+
 class SettingsDataStore(
     private val context: Context,
     val sessionStore: SecureSessionStore = SecureSessionStore.create(context),
@@ -88,8 +95,12 @@ class SettingsDataStore(
         val BUBBLE_ON_LEFT_EDGE = booleanPreferencesKey("bubble_on_left_edge")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
-        val GITHUB_RELEASE_ENDPOINT = stringPreferencesKey("github_release_endpoint")
-        val CHECK_UPDATES_ON_LAUNCH = booleanPreferencesKey("check_updates_on_launch")
+        // A new key, so installs that stored the old off-by-default preference start with checks on.
+        val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val AVAILABLE_UPDATE = stringPreferencesKey("available_update")
+        val SNOOZED_VERSION = intPreferencesKey("update_snoozed_version")
+        val SNOOZED_UNTIL = longPreferencesKey("update_snoozed_until")
         val LAST_SYNC_EPOCH = longPreferencesKey("last_sync_epoch")
 
         fun cursor(table: String, userId: String) = longPreferencesKey("sync_cursor_${table}_$userId")
@@ -155,8 +166,7 @@ class SettingsDataStore(
                     bubbleOnLeftEdge = prefs[Keys.BUBBLE_ON_LEFT_EDGE] ?: false,
                     themeMode = prefs[Keys.THEME_MODE] ?: "system",
                     dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: true,
-                    githubReleaseEndpoint = prefs[Keys.GITHUB_RELEASE_ENDPOINT].orEmpty(),
-                    checkUpdatesOnLaunch = prefs[Keys.CHECK_UPDATES_ON_LAUNCH] ?: false,
+                    autoUpdateCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true,
                     lastSyncEpochMillis = prefs[Keys.LAST_SYNC_EPOCH] ?: 0L
                 ).also { latestSettings = it }
             }
@@ -234,10 +244,42 @@ class SettingsDataStore(
         }
     }
 
-    suspend fun saveUpdateSettings(endpoint: String, checkOnLaunch: Boolean) {
+    suspend fun updatePrefs(): UpdatePrefs {
+        val prefs = context.stratoDataStore.data.first()
+        return UpdatePrefs(
+            autoCheck = prefs[Keys.AUTO_UPDATE_CHECK] ?: true,
+            lastCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            availableUpdateJson = prefs[Keys.AVAILABLE_UPDATE],
+            snoozedVersion = prefs[Keys.SNOOZED_VERSION] ?: 0,
+            snoozedUntilMillis = prefs[Keys.SNOOZED_UNTIL] ?: 0L
+        )
+    }
+
+    suspend fun setAutoUpdateCheck(enabled: Boolean) {
+        context.stratoDataStore.edit { it[Keys.AUTO_UPDATE_CHECK] = enabled }
+    }
+
+    /** Records an answered check; [availableUpdateJson] is null when there is nothing newer. */
+    suspend fun saveUpdateCheck(atMillis: Long, availableUpdateJson: String?) {
         context.stratoDataStore.edit { prefs ->
-            prefs[Keys.GITHUB_RELEASE_ENDPOINT] = endpoint.trim()
-            prefs[Keys.CHECK_UPDATES_ON_LAUNCH] = checkOnLaunch
+            prefs[Keys.LAST_UPDATE_CHECK] = atMillis
+            if (availableUpdateJson == null) {
+                prefs.remove(Keys.AVAILABLE_UPDATE)
+            } else {
+                prefs[Keys.AVAILABLE_UPDATE] = availableUpdateJson
+            }
+        }
+    }
+
+    /** A failed check still counts toward the throttle but keeps what an earlier one found. */
+    suspend fun setLastUpdateCheck(atMillis: Long) {
+        context.stratoDataStore.edit { it[Keys.LAST_UPDATE_CHECK] = atMillis }
+    }
+
+    suspend fun snoozeUpdate(versionCode: Int, untilMillis: Long) {
+        context.stratoDataStore.edit { prefs ->
+            prefs[Keys.SNOOZED_VERSION] = versionCode
+            prefs[Keys.SNOOZED_UNTIL] = untilMillis
         }
     }
 

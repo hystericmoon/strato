@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import app.strato.data.prefs.AppSettings
-import app.strato.ui.UpdateDialogState
+import app.strato.ui.update.UpdateState
 import app.strato.ui.settings.SettingsScreen
 import app.strato.ui.settings.passwordResetUrl
 import app.strato.ui.theme.StratoTheme
@@ -43,13 +43,13 @@ class StratoPasswordResetTest {
                 SettingsScreen(
                     settings = AppSettings(),
                     isAuthBusy = false,
-                    updateState = UpdateDialogState(),
+                    updateState = UpdateState(),
                     onSignIn = { _, _, _ -> },
                     onRefreshToken = {},
                     onSignOut = {},
                     onToggleScreenshotPrompt = {},
                     onSelectThemeMode = {},
-                    onSaveUpdatePrefs = { _, _ -> },
+                    onToggleAutoUpdateCheck = {},
                     onCheckUpdatesNow = {},
                     passwordResetUrl = resetUrl
                 )

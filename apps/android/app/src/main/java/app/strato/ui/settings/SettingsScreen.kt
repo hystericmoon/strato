@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -37,7 +38,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +49,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,7 +66,8 @@ import app.strato.BuildConfig
 import app.strato.R
 import app.strato.data.prefs.AppSettings
 import app.strato.service.ScreenshotObserver
-import app.strato.ui.UpdateDialogState
+import app.strato.ui.update.CheckStatus
+import app.strato.ui.update.UpdateState
 import app.strato.ui.components.StratoBadge
 import app.strato.ui.components.StratoSurface
 import app.strato.ui.components.stratoControlBorder
@@ -84,15 +90,15 @@ internal fun passwordResetUrl(webAppUrl: String): String? =
 fun SettingsScreen(
     settings: AppSettings,
     isAuthBusy: Boolean,
-    updateState: UpdateDialogState,
+    updateState: UpdateState,
     bottomContentPadding: Dp = 112.dp,
     onSignIn: (String, String, () -> Unit) -> Unit,
     onRefreshToken: () -> Unit,
     onSignOut: () -> Unit,
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onSelectThemeMode: (String) -> Unit,
-    onSaveUpdatePrefs: (String, Boolean) -> Unit,
-    onCheckUpdatesNow: (String?) -> Unit,
+    onToggleAutoUpdateCheck: (Boolean) -> Unit,
+    onCheckUpdatesNow: () -> Unit,
     modifier: Modifier = Modifier,
     passwordResetUrl: String? = passwordResetUrl(BuildConfig.WEB_APP_URL)
 ) {
@@ -105,16 +111,7 @@ fun SettingsScreen(
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
 
-    var githubEndpoint by remember { mutableStateOf(settings.githubReleaseEndpoint) }
-    var checkOnLaunch by remember { mutableStateOf(settings.checkUpdatesOnLaunch) }
     var showSchemaReference by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings.githubReleaseEndpoint, settings.checkUpdatesOnLaunch) {
-        if (githubEndpoint.isBlank() && settings.githubReleaseEndpoint.isNotBlank()) {
-            githubEndpoint = settings.githubReleaseEndpoint
-        }
-        checkOnLaunch = settings.checkUpdatesOnLaunch
-    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -586,126 +583,12 @@ fun SettingsScreen(
 
         item(key = "updates_card") {
             SettingsSection(title = "Updates") {
-                StratoSurface(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.lucide_download),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column {
-                                Text(
-                                    text = "App Updates",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = githubEndpoint,
-                            onValueChange = { githubEndpoint = it },
-                            label = { Text("GitHub Repo or Releases URL") },
-                            placeholder = { Text("owner/repo") },
-                            singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Uri,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
-                                    onCheckUpdatesNow(githubEndpoint)
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("settings_github_endpoint_input")
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Check on app launch",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 12.dp)
-                            )
-                            Switch(
-                                checked = checkOnLaunch,
-                                onCheckedChange = { enabled ->
-                                    checkOnLaunch = enabled
-                                    onSaveUpdatePrefs(githubEndpoint, enabled)
-                                },
-                                modifier = Modifier.testTag("settings_check_updates_launch_switch")
-                            )
-                        }
-
-                        if (!updateState.lastCheckStatus.isNullOrBlank()) {
-                            Text(
-                                text = updateState.lastCheckStatus,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onSaveUpdatePrefs(githubEndpoint, checkOnLaunch) },
-                                border = stratoControlBorder(),
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Save", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Button(
-                                onClick = {
-                                    onSaveUpdatePrefs(githubEndpoint, checkOnLaunch)
-                                    onCheckUpdatesNow(githubEndpoint)
-                                },
-                                enabled = !updateState.isChecking,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier
-                                    .weight(1.4f)
-                                    .testTag("settings_check_updates_button")
-                            ) {
-                                if (updateState.isChecking) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Checking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                } else {
-                                    Text("Check Updates", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                        }
-                    }
-                }
+                UpdatesCard(
+                    autoCheck = settings.autoUpdateCheck,
+                    updateState = updateState,
+                    onToggleAutoCheck = onToggleAutoUpdateCheck,
+                    onCheckNow = onCheckUpdatesNow
+                )
             }
         }
 
@@ -766,6 +649,87 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UpdatesCard(
+    autoCheck: Boolean,
+    updateState: UpdateState,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onCheckNow: () -> Unit
+) {
+    val checking = updateState.status == CheckStatus.CHECKING
+    val status = when (updateState.status) {
+        CheckStatus.UP_TO_DATE -> stringResource(R.string.update_status_current)
+        CheckStatus.AVAILABLE -> updateState.available?.let {
+            stringResource(R.string.update_status_available, it.versionName)
+        }
+        CheckStatus.FAILED -> stringResource(R.string.update_status_failed)
+        CheckStatus.IDLE, CheckStatus.CHECKING -> null
+    }
+
+    StratoSurface(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // The whole row is the switch, so it is read and toggled as one element.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = autoCheck, role = Role.Switch, onValueChange = onToggleAutoCheck)
+                    .testTag("settings_auto_update_switch"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.update_auto_check),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                )
+                Switch(checked = autoCheck, onCheckedChange = null)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.update_current_version, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                // Always present, so a screen reader notices when the result arrives.
+                Text(
+                    text = status.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag("settings_update_status")
+                )
+            }
+
+            OutlinedButton(
+                onClick = onCheckNow,
+                enabled = !checking,
+                border = stratoControlBorder(),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_check_updates_button")
+            ) {
+                if (checking) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.update_checking))
+                } else {
+                    Text(stringResource(R.string.update_check_now))
                 }
             }
         }

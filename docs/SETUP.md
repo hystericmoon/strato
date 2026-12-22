@@ -123,6 +123,40 @@ cd apps/android && ./gradlew :app:installDebug
 3. Android: share a page to Strato from Chrome → within a minute it appears on web (realtime) and in Chrome bookmarks after the next sync.
 4. Delete it on web → it disappears from the extension's bookmarks and the phone after their next sync.
 
+## Android releases
+
+Every change to `apps/android` that lands on `main` builds a signed APK and publishes it at [releases/latest](https://github.com/hystericmoon/strato/releases/latest), which is where the app looks for updates. It can also be started by hand: **Actions → Android release → Run workflow**.
+
+### Once: create the signing key
+
+On your own computer, from a copy of this repo (Java is needed; the script says if it's missing):
+
+```bash
+bash scripts/android-signing-key.sh
+```
+
+It saves the key in `~/strato-signing/` and, if the [GitHub CLI](https://cli.github.com) is signed in (`gh auth login`), sends GitHub what it needs. Otherwise it tells you what to paste where:
+
+| Kind | Name |
+|---|---|
+| Secret | `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD` |
+| Variable (public values) | `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable key), `WEB_APP_URL` |
+
+Until all six exist, the workflow builds nothing and lists what is missing.
+
+**Back up `~/strato-signing/` in a password manager.** Android only installs an update signed with the same key. Lose it and everyone has to uninstall and reinstall.
+
+### Once: reinstall on the phone
+
+A test build installed earlier is signed with a different key, so the first release can't update it:
+
+1. Open the old app with internet on and wait until everything has synced. Anything not yet uploaded is lost when you uninstall.
+2. Uninstall Strato.
+3. Download the `.apk` from [releases/latest](https://github.com/hystericmoon/strato/releases/latest) on the phone and open it (allow installs from your browser when asked).
+4. Sign in again and turn the edge tab back on.
+
+Later updates install over the app.
+
 ## Changing the schema later
 
 See the "Schema changes" section in the root `README.md`: new migration → test locally → `npx supabase db push` → regenerate types → update the Android models.

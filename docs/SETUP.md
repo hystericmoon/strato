@@ -69,7 +69,7 @@ Each app reads the same two values. Copy the example file and fill it in; the re
 |---|---|---|
 | Web | `apps/web/.env` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
 | Extension | `apps/extension/.env` | `WXT_SUPABASE_URL`, `WXT_SUPABASE_ANON_KEY` |
-| Android | `apps/android/.env` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` |
+| Android | `apps/android/.env` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `WEB_APP_URL` (optional, for "Forgot password?") |
 
 ```bash
 cp apps/web/.env.example apps/web/.env && cp apps/extension/.env.example apps/extension/.env && cp apps/android/.env.example apps/android/.env

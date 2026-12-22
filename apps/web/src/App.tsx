@@ -18,12 +18,21 @@ import {
 import { parseItemParam, stripItemParam } from './lib/deepLink';
 import { availableFacets } from './lib/findIndex';
 import { parseFindParams, withFindParams } from './lib/findUrl';
+import { LINK_EXPIRED, LINK_OFFLINE, LINK_UNUSABLE, isNetworkError } from './lib/authErrors';
+import {
+  clearRecovery,
+  parseStartUrl,
+  readRecovery,
+  saveRecovery,
+  stripResetParam,
+} from './lib/recovery';
 import { initSupabase, type StratoClient } from './lib/supabase';
 import type { AppUser, ThemeMode, ViewMode } from './types/ui';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { useSettled } from './hooks/useSettled';
 import { FindFilters } from './components/FindFilters';
-import { AuthScreen } from './components/AuthScreen';
+import { AuthScreen, type AuthStart } from './components/AuthScreen';
+import { SetNewPassword } from './components/SetNewPassword';
 import { SetupError } from './components/SetupError';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { TopAppBar } from './components/TopAppBar';
@@ -42,6 +51,21 @@ const ItemDetailDialog = lazy(() =>
 );
 
 type TypeFilter = 'all' | ItemType;
+
+const SIGN_IN: AuthStart = { view: 'signin' };
+
+function toAppUser(user: { id: string; email?: string } | undefined): AppUser | null {
+  return user ? { id: user.id, email: user.email || 'Account' } : null;
+}
+
+/** Read once, before the Supabase client consumes the address. */
+function readStartUrl() {
+  const start = parseStartUrl(window.location.href);
+  if (start.resetRequested) {
+    window.history.replaceState(window.history.state, '', stripResetParam(window.location.href));
+  }
+  return start;
+}
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -66,9 +90,20 @@ function getInitialViewMode(): ViewMode {
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  // Must stay above initSupabase().
+  const [start] = useState(readStartUrl);
   const [{ client: supabase, configError: supabaseConfigError }] = useState(() => initSupabase());
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
+  // Set while this tab still owes a new password after a reset link.
+  const [recoveryUserId, setRecoveryUserId] = useState(() => readRecovery());
+  const [authStart, setAuthStart] = useState<AuthStart>(() => {
+    if (start.link === 'error') return { view: 'reset', notice: LINK_UNUSABLE };
+    return start.resetRequested ? { view: 'reset' } : SIGN_IN;
+  });
+  const recovering = user !== null && recoveryUserId === user.id;
+  /** Null while the new-password screen is up, so nothing of the library loads. */
+  const libraryUser = recovering ? null : user;
 
   const [drawerCollapsed, setDrawerCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -137,35 +172,107 @@ export default function App() {
       return;
     }
     let active = true;
+    let started = false;
+    let noticeTimer: number | undefined;
 
-    void supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => {
-        if (active && session?.user) {
-          setUser({ id: session.user.id, email: session.user.email || 'Account' });
-        }
-      })
-      .catch(() => {
+    const remember = (userId: string) => {
+      saveRecovery(userId);
+      setRecoveryUserId(userId);
+    };
+    const forget = () => {
+      clearRecovery();
+      setRecoveryUserId(null);
+    };
+
+    const startUp = async () => {
+      let linkError: unknown = null;
+      let session = null;
+      try {
+        ({ error: linkError } = await supabase.auth.initialize());
+        ({ session } = (await supabase.auth.getSession()).data);
+      } catch {
         // No readable session: fall through to the sign-in screen.
-      })
-      .finally(() => {
-        if (active) setAuthReady(true);
-      });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      }
       if (!active) return;
-      setUser(
-        nextSession?.user
-          ? { id: nextSession.user.id, email: nextSession.user.email || 'Account' }
-          : null
-      );
+
+      let linkFailed = start.link === 'error';
+      if (start.link === 'recovery') {
+        if (session && !linkError) {
+          remember(session.user.id);
+        } else {
+          linkFailed = true;
+          forget();
+          setAuthStart({
+            view: 'reset',
+            notice: isNetworkError(linkError) ? LINK_OFFLINE : LINK_EXPIRED,
+          });
+        }
+      } else if (readRecovery() !== (session?.user.id ?? null)) {
+        forget();
+      }
+
+      // Someone already signed in stays in their library, so tell them there.
+      if (linkFailed && session) {
+        noticeTimer = window.setTimeout(
+          () => showSnackbar('That link has expired or was already used.', undefined, undefined, 10000),
+          150
+        );
+      }
+
+      setUser(toAppUser(session?.user));
+      setAuthReady(true);
+      started = true;
+    };
+    void startUp();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!active) return;
+      // Other tabs' events arrive here too; only the tab that opened the link must act.
+      if (event === 'PASSWORD_RECOVERY' && start.link === 'recovery' && nextSession) {
+        remember(nextSession.user.id);
+      }
+      if (!started) return;
+      const stored = readRecovery();
+      if (stored && stored !== nextSession?.user.id) forget();
+      setUser(toAppUser(nextSession?.user));
     });
+
+    // A link pasted into an open tab only changes the hash: start over so it is read.
+    const handleHashChange = () => {
+      if (parseStartUrl(window.location.href).link !== 'none') window.location.reload();
+    };
+    window.addEventListener('hashchange', handleHashChange);
 
     return () => {
       active = false;
+      window.clearTimeout(noticeTimer);
+      window.removeEventListener('hashchange', handleHashChange);
       listener.subscription.unsubscribe();
     };
-  }, [supabase]);
+  }, [supabase, start, showSnackbar]);
+
+  // The reset form was for getting in; once signed in, the next visit starts at sign-in.
+  useEffect(() => {
+    if (authReady && user?.id) setAuthStart(SIGN_IN);
+  }, [authReady, user?.id]);
+
+  function leaveRecovery(message?: string, durationMs?: number) {
+    clearRecovery();
+    setRecoveryUserId(null);
+    // After the library has mounted, so its live region announces the message.
+    window.setTimeout(() => {
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+      if (message) showSnackbar(message, undefined, undefined, durationMs);
+    }, 150);
+  }
+
+  async function handleRecoveryExpired() {
+    setAuthStart({ view: 'reset', notice: LINK_EXPIRED });
+    await supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
+    clearRecovery();
+    setRecoveryUserId(null);
+    setUser(null);
+  }
 
   const handleItemSynced = useCallback(
     (syncedItem: Item) => {
@@ -200,7 +307,7 @@ export default function App() {
     restoreItem,
   } = useWorkspaceData({
     supabase,
-    user,
+    user: libraryUser,
     onItemSynced: handleItemSynced,
     onNotify: handleNotify,
   });
@@ -301,7 +408,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!user) return;
+    if (!libraryUser) return;
     const handleGlobalPaste = (e: ClipboardEvent) => {
       if (captureOpen || collectionDialogOpen || activeItem) return;
       const target = e.target as HTMLElement | null;
@@ -331,10 +438,10 @@ export default function App() {
 
     window.addEventListener('paste', handleGlobalPaste);
     return () => window.removeEventListener('paste', handleGlobalPaste);
-  }, [user, captureOpen, collectionDialogOpen, activeItem]);
+  }, [libraryUser, captureOpen, collectionDialogOpen, activeItem]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!libraryUser) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         if (captureOpen || collectionDialogOpen || activeItem) return;
@@ -345,7 +452,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [user, captureOpen, collectionDialogOpen, activeItem]);
+  }, [libraryUser, captureOpen, collectionDialogOpen, activeItem]);
 
   const collectionsById = useMemo(
     () => new Map(collections.map((c) => [c.id, c])),
@@ -528,12 +635,31 @@ export default function App() {
     );
   }
 
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
   if (!user) {
     return (
       <AuthScreen
         supabase={supabase}
+        start={authStart}
         theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={toggleTheme}
+      />
+    );
+  }
+
+  if (recovering) {
+    return (
+      <SetNewPassword
+        supabase={supabase}
+        email={user.email}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSaved={(warning) =>
+          leaveRecovery(warning ?? 'Password changed.', warning ? 10000 : undefined)
+        }
+        onKeep={() => leaveRecovery()}
+        onExpired={handleRecoveryExpired}
       />
     );
   }
@@ -592,7 +718,7 @@ export default function App() {
           setCollectionDialogOpen(true);
         }}
         onDeleteCollection={(colId) => void handleDeleteCollection(colId)}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onToggleTheme={toggleTheme}
         onSignOut={() => void handleSignOut()}
       />
 
@@ -604,7 +730,7 @@ export default function App() {
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           theme={theme}
-          onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          onToggleTheme={toggleTheme}
           onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
           onOpenCapture={openCaptureModal}
         />

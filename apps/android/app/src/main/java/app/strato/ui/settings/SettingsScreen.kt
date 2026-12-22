@@ -1,6 +1,7 @@
 package app.strato.ui.settings
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +75,10 @@ private val tokenExpiryDateFormat = object : ThreadLocal<SimpleDateFormat>() {
         SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
 }
 
+/** Resetting happens on the web, so the emailed link works on any device. Null when no web app is set. */
+internal fun passwordResetUrl(webAppUrl: String): String? =
+    webAppUrl.trim().trimEnd('/').takeIf { it.startsWith("https://") }?.let { "$it/?reset=1" }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -85,9 +93,11 @@ fun SettingsScreen(
     onSelectThemeMode: (String) -> Unit,
     onSaveUpdatePrefs: (String, Boolean) -> Unit,
     onCheckUpdatesNow: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    passwordResetUrl: String? = passwordResetUrl(BuildConfig.WEB_APP_URL)
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val focusManager = LocalFocusManager.current
     val syncedColor = MaterialTheme.colorScheme.primary
 
@@ -245,7 +255,7 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in AI Studio Secrets, then rebuild.",
+                                    text = "Set SUPABASE_URL and SUPABASE_ANON_KEY in apps/android/.env, then rebuild.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.padding(12.dp)
@@ -359,7 +369,7 @@ fun SettingsScreen(
                             }
                         } else {
                             Text(
-                                text = "Sign in with your Supabase email and password to sync collections and saved references.",
+                                text = "Use the same email and password as on the web to sync your library.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -446,6 +456,33 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("Sign In")
+                                }
+                            }
+
+                            if (passwordResetUrl != null) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching { uriHandler.openUri(passwordResetUrl) }.onFailure {
+                                            Toast.makeText(
+                                                context,
+                                                "Couldn't open a browser. Go to $passwordResetUrl",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("settings_forgot_password")
+                                ) {
+                                    Text("Forgot password?")
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        painter = painterResource(R.drawable.lucide_external_link),
+                                        contentDescription = "Opens in your browser",
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }

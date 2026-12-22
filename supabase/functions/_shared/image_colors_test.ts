@@ -113,7 +113,7 @@ Deno.test('huge or zero declared dimensions are refused before decoding', async 
   assertEquals(await imageColors(await png({ width: 0, height: 8, type: 2, row: [] })), []);
   assertEquals(imageHeader(resized(65_535, 65_535)), { format: 'jpeg', width: 65_535, height: 65_535 });
   assertEquals(await imageColors(resized(65_535, 65_535)), []);
-  assertEquals(await imageColors(resized(2001, 1000)), []);
+  assertEquals(await imageColors(resized(3301, 1000)), []);
   assertEquals(await imageColors(resized(0, 16)), []);
 });
 

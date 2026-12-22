@@ -6,15 +6,17 @@ import { decode as decodePng } from 'npm:fast-png@8.0.0';
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { type ColorFamily, dominantColors } from './colors.ts';
 
-/** Previews are usually 1200x630 (0.8 MP). Running out of the 256 MB would lose the metadata too. */
-export const MAX_PIXELS = 2_000_000;
+/** Previews are 1200x630, or twice that (3 MP). Running out of the 256 MB would lose the metadata too. */
+export const MAX_PIXELS = 3_300_000;
 /** Progressive JPEGs have about 10 scans. Thousands of tiny ones would burn the CPU limit. */
 export const MAX_JPEG_SCANS = 32;
 /**
- * jpeg-js counts less than it really uses (about half), and the function has 256 MB.
- * Enough for any 2 MP JPEG.
+ * Decoding a JPEG takes about 20 bytes per sample, and colour channels are usually stored
+ * at half size: this allows 3.3 MP at 4:2:0 or 4:2:2, and 2.2 MP at 4:4:4.
  */
-const MAX_JPEG_MEMORY_MB = 48;
+export const MAX_JPEG_SAMPLES = 6_700_000;
+/** Backstop. jpeg-js counts about half of what it really uses. */
+const MAX_JPEG_MEMORY_MB = 72;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 export interface ImageHeader {
@@ -32,6 +34,12 @@ export function imageHeader(b: Uint8Array): ImageHeader | null {
     if (u32(b, 8) !== 13 || String.fromCharCode(...b.subarray(12, 16)) !== 'IHDR') return null;
     return { format: 'png', width: u32(b, 16), height: u32(b, 20) };
   }
+  const o = jpegFrame(b);
+  return o === null ? null : { format: 'jpeg', width: u16(b, o + 7), height: u16(b, o + 5) };
+}
+
+/** Where a JPEG's frame header starts, or null if there is none we can read. */
+function jpegFrame(b: Uint8Array): number | null {
   if (b[0] !== 0xff || b[1] !== 0xd8) return null;
   let o = 2;
   while (o + 4 <= b.length && b[o] === 0xff) {
@@ -40,11 +48,19 @@ export function imageHeader(b: Uint8Array): ImageHeader | null {
     else if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) o += 2; // no payload
     else if (marker === 0xd9 || marker === 0xda) return null; // image data before a frame header
     else if (marker >= 0xc0 && marker <= 0xc2) { // baseline, extended, progressive
-      if (o + 9 > b.length) return null;
-      return { format: 'jpeg', width: u16(b, o + 7), height: u16(b, o + 5) };
+      return o + 9 > b.length ? null : o;
     } else o += 2 + u16(b, o + 2);
   }
   return null;
+}
+
+/** Samples to decode: every channel at its own resolution. */
+function jpegSamples(b: Uint8Array, frame: number): number {
+  const factors = Array.from({ length: b[frame + 9] }, (_, i) => b[frame + 11 + i * 3]);
+  const h = factors.map((f) => f >> 4);
+  const v = factors.map((f) => f & 15);
+  const perPixel = h.reduce((sum, x, i) => sum + x * v[i], 0) / (Math.max(...h) * Math.max(...v));
+  return u16(b, frame + 5) * u16(b, frame + 7) * perPixel;
 }
 
 /** Every place a JPEG marker could be, so the scan count can't be under-reported. */
@@ -57,6 +73,8 @@ function markerPositions(b: Uint8Array, marker: number): number[] {
 }
 
 function jpegPixels(b: Uint8Array): Uint8Array | null {
+  const frame = jpegFrame(b);
+  if (frame === null || !(jpegSamples(b, frame) <= MAX_JPEG_SAMPLES)) return null;
   const scans = markerPositions(b, 0xda);
   if (scans.length === 0 || scans.length > MAX_JPEG_SCANS) return null;
   // No end-of-image after the last scan: the file is cut off.

@@ -2,6 +2,9 @@
 /**
  * WCAG 2.2 AA audit for the Strato web app.
  *
+ * LOCAL ONLY: needs Playwright, which is deliberately not a project dependency (CI does not
+ * run this). Install it with: npm i -g playwright && npx playwright install chromium
+ *
  * Usage (dev server must be running, see below):
  *   VITE_SUPABASE_URL=https://example.supabase.co VITE_SUPABASE_ANON_KEY=dummy \
  *     npm run dev -w @strato/web
@@ -20,8 +23,8 @@
  *   - prefers-reduced-motion, reflow at 320px and 200% zoom (640x400), no horizontal scroll
  *   - design-token contrast table (read from the computed CSS custom properties)
  *
- * Playwright is resolved with require() so a globally installed copy (NODE_PATH) works;
- * it is intentionally not a devDependency because it needs a matching browser download.
+ * Playwright is resolved with require() so a globally installed copy works; set NODE_PATH
+ * to `npm root -g` if it is not found.
  * Exit code is 1 when any failure other than token-contrast is found.
  */
 import { createRequire } from 'node:module';
@@ -33,7 +36,10 @@ let chromium;
 try {
   ({ chromium } = require('playwright'));
 } catch {
-  console.error('playwright not found. Install it globally (npm i -g playwright) or set NODE_PATH.');
+  console.error(
+    'Playwright not found. Install it with npm i -g playwright && npx playwright install chromium\n' +
+      '(already installed globally? set NODE_PATH="$(npm root -g)").'
+  );
   process.exit(2);
 }
 const axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -457,6 +463,15 @@ const STATES = [
     dialog: { name: 'Capture item', trigger: openCapture },
     setup: async (page) => {
       await openCapture(page);
+    },
+  },
+  {
+    name: 'capture-discard-bar',
+    setup: async (page) => {
+      await openCapture(page);
+      await page.locator('#capture-url').fill('https://example.org/unsaved');
+      await page.keyboard.press('Escape');
+      await page.getByRole('group', { name: 'Discard your changes?' }).waitFor();
     },
   },
   {

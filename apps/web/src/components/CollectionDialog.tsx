@@ -7,6 +7,7 @@ import {
   COLLECTION_ICON_OPTIONS,
   CollectionIcon,
 } from './CollectionIcon';
+import { useMountedRef } from '../hooks/useMountedRef';
 import { ModalDialog } from './ModalDialog';
 
 interface CollectionDialogProps {
@@ -32,6 +33,7 @@ export function CollectionDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [nameInvalid, setNameInvalid] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const mounted = useMountedRef();
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +65,7 @@ export function CollectionDialog({
         icon,
         color,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to create collection.');
     } finally {
@@ -73,9 +75,16 @@ export function CollectionDialog({
 
   if (!open) return null;
 
+  const dirty =
+    name !== '' ||
+    parentId !== (defaultParentId ?? '') ||
+    icon !== 'folder' ||
+    color !== COLLECTION_COLOR_OPTIONS[0].hex;
+
   return (
     <ModalDialog
       onClose={onClose}
+      dirty={dirty}
       labelledBy="collection-dialog-title"
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto"
     >

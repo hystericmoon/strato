@@ -8,6 +8,7 @@ import {
   type Item,
 } from '@strato/shared';
 import type { UpdateItemInput } from '../types/ui';
+import { useMountedRef } from '../hooks/useMountedRef';
 import { ModalDialog } from './ModalDialog';
 
 interface ItemDetailDialogProps {
@@ -37,6 +38,7 @@ export function ItemDetailDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [titleInvalid, setTitleInvalid] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const mounted = useMountedRef();
 
   useEffect(() => {
     if (!item) return;
@@ -56,6 +58,12 @@ export function ItemDetailDialog({
   const safeCover = imageSrc;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
+  const dirty =
+    title !== item.title ||
+    description !== (item.description ?? '') ||
+    collectionId !== (item.collection_id ?? '') ||
+    tagsText !== (item.tags ?? []).join(', ') ||
+    isFavorite !== item.is_favorite;
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -77,7 +85,7 @@ export function ItemDetailDialog({
         tags: parseTagsInput(tagsText),
         is_favorite: isFavorite,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Unable to save item changes.'
@@ -93,7 +101,7 @@ export function ItemDetailDialog({
     setErrorMessage(null);
     try {
       await onDelete(item.id);
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to delete item.');
     } finally {
@@ -104,6 +112,7 @@ export function ItemDetailDialog({
   return (
     <ModalDialog
       onClose={onClose}
+      dirty={dirty}
       labelledBy="item-detail-title"
       className="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto studio-scroll"
     >

@@ -35,6 +35,7 @@ import {
   type ScrapeResult,
 } from '@strato/shared';
 import type { CreateItemInput } from '../types/ui';
+import { useMountedRef } from '../hooks/useMountedRef';
 import { ModalDialog } from './ModalDialog';
 
 type FieldError = 'url' | 'title' | 'image' | null;
@@ -94,6 +95,8 @@ export function CaptureDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorField, setErrorField] = useState<FieldError>(null);
 
+  // A save that finishes after this dialog was dismissed must not close a newer one.
+  const mounted = useMountedRef();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -275,7 +278,7 @@ export function CaptureDialog({
           tags: parsedTags,
           is_favorite: isFavorite,
         });
-        onClose();
+        if (mounted.current) onClose();
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Failed to save bookmark.');
       } finally {
@@ -305,7 +308,7 @@ export function CaptureDialog({
           tags: parsedTags,
           is_favorite: isFavorite,
         });
-        onClose();
+        if (mounted.current) onClose();
       } catch (err) {
         setErrorMessage(err instanceof Error ? err.message : 'Failed to upload image.');
       } finally {
@@ -332,7 +335,7 @@ export function CaptureDialog({
         tags: parsedTags,
         is_favorite: isFavorite,
       });
-      onClose();
+      if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to save note.');
     } finally {
@@ -342,9 +345,20 @@ export function CaptureDialog({
 
   if (!open) return null;
 
+  const dirty =
+    rawUrl !== '' ||
+    title !== '' ||
+    description !== '' ||
+    tagsText !== '' ||
+    isFavorite ||
+    collectionId !== (defaultCollectionId ?? '') ||
+    compressing ||
+    compressedImage !== null;
+
   return (
     <ModalDialog
       onClose={onClose}
+      dirty={dirty}
       labelledBy="capture-dialog-title"
       onPaste={handlePasteInDialog}
       className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl bg-[var(--bg-surface)] shadow-[var(--shadow-elevated)] border border-[var(--border-subtle)] max-h-[90dvh] overflow-y-auto studio-scroll"

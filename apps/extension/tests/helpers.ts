@@ -149,7 +149,17 @@ export class FakeApi implements StratoApi {
     this.log('softDeleteCollection', id);
     this.touch(this.collections.find((c) => c.id === id)!, { deleted_at: 'now' });
   }
-  async uploadMedia() {}
+  async findItemByUrls(urls: string[]) {
+    this.log('findItemByUrls', urls);
+    return (
+      this.items
+        .filter((i) => !i.deleted_at && i.url !== null && urls.includes(i.url))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+    );
+  }
+  async uploadMedia(path: string, blob: Blob, contentType: string) {
+    this.log('uploadMedia', path, blob.size, contentType);
+  }
 }
 
 export function setup(): { ctx: SyncContext; api: FakeApi; bm: FakeBookmarks } {

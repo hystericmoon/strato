@@ -2,12 +2,16 @@ import { browser } from 'wxt/browser';
 import type { Config, SyncState } from './storage';
 import type { SessionSummary } from './types';
 import type { SavePayload } from './sync-engine';
+import type { SaveAreaPayload } from './save-area';
 
 export type Message =
   | { type: 'GET_STATE' }
   | { type: 'SYNC_NOW' }
   | { type: 'IMPORT_CHROME_BOOKMARKS' }
   | { type: 'SAVE_CURRENT_TAB'; payload: SavePayload }
+  | { type: 'SAVE_AREA'; payload: SaveAreaPayload }
+  | { type: 'START_AREA_CAPTURE'; tabId: number }
+  | { type: 'FIND_SAVED'; url: string }
   | { type: 'SIGN_IN'; email: string; password: string }
   | { type: 'SIGN_OUT' }
   | { type: 'REFRESH_SESSION' };

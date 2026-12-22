@@ -33,7 +33,7 @@ export interface NodeSnap {
   url?: string;
   /** Chrome parent folder id. */
   parentId: string;
-  /** Supabase collection id this node belongs to (null = root / Unsorted). */
+  /** Supabase collection id this node belongs to (null = root / Inbox). */
   remoteParent: string | null;
 }
 
@@ -64,7 +64,7 @@ export interface SyncState {
   collections_cache: CachedCollection[];
   /** Collections most recently saved to, newest first. In sync state so sign-out clears it. */
   recent_collection_ids: string[];
-  /** Target of the last save; null = Unsorted. */
+  /** Target of the last save; null = Inbox. */
   last_collection_id: string | null;
   last_error: string | null;
   last_summary: SyncSummary | null;

@@ -6,7 +6,7 @@
  * Pull: rev cursor contract from @strato/shared (`rev > cursor`, order by rev,
  * pages of SYNC_PAGE_SIZE, persist max rev). Push: see bookmark-events.ts.
  */
-import { SYNC_PAGE_SIZE, type Collection, type Item } from '@strato/shared';
+import { ITEM_NOTE_MAX_LENGTH, SYNC_PAGE_SIZE, type Collection, type Item } from '@strato/shared';
 import { Mirror } from './mirror';
 import { serialize } from './mutex';
 import { addRecentCollection } from './popup-state';
@@ -276,6 +276,7 @@ export async function runIncrementalSync(ctx: SyncContext, owner = 'sync'): Prom
 export interface SavePayload {
   title?: string;
   url?: string;
+  note?: string;
   collection_id?: string | null;
   tags?: string | string[];
 }
@@ -284,6 +285,7 @@ export async function saveCurrentTab(ctx: SyncContext, payload: SavePayload, own
   const url = validateHttpUrl(payload.url);
   if (!url) throw new Error('Enter a valid http:// or https:// URL.');
   const title = String(payload.title ?? '').trim();
+  const note = String(payload.note ?? '').trim().slice(0, ITEM_NOTE_MAX_LENGTH) || null;
   const collectionId = payload.collection_id || null;
 
   const result = await runExclusive(ctx, owner, async () => {
@@ -292,6 +294,7 @@ export async function saveCurrentTab(ctx: SyncContext, payload: SavePayload, own
       type: 'link',
       title: (title || url).slice(0, 500),
       url,
+      note,
       collection_id: collectionId,
       tags: parseTagsInput(payload.tags),
       source: 'extension',

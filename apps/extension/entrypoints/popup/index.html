@@ -14,7 +14,10 @@
         <img src="/icons/icon48.png" alt="" />
         <h1>Strato</h1>
       </div>
-      <button id="openOptionsBtn" type="button" class="btn btn-text">Options</button>
+      <div class="header-actions">
+        <a id="libraryLink" class="btn btn-text" target="_blank" rel="noreferrer" hidden>Open library</a>
+        <button id="openOptionsBtn" type="button" class="btn btn-text">Options</button>
+      </div>
     </header>
 
     <main id="view" aria-busy="true">
@@ -37,34 +40,52 @@
       </section>
 
       <div id="readyView" hidden>
-        <section class="card" aria-labelledby="saveHeading">
-          <h2 id="saveHeading" class="sr-only">Save current tab</h2>
-          <form id="saveTabForm" class="stack">
-            <div class="field">
-              <label for="tabTitleInput" class="field-label">Page title</label>
-              <input id="tabTitleInput" type="text" class="input" placeholder="Untitled page" required />
+        <form id="saveForm" class="stack" aria-labelledby="saveHeading">
+          <h2 id="saveHeading" class="sr-only"></h2>
+          <fieldset class="field">
+            <legend class="sr-only">What to save</legend>
+            <div class="chip-group mode-group">
+              <label class="chip"><input type="radio" name="mode" value="page" checked /><span>Page</span></label>
+              <label class="chip"><input type="radio" name="mode" value="area" /><span>Area</span></label>
             </div>
-            <div class="field">
-              <label for="tabUrlInput" class="field-label">URL</label>
-              <input id="tabUrlInput" type="url" class="input mono" placeholder="https://example.com" spellcheck="false" required />
-            </div>
-            <div class="field">
-              <label for="collectionSelect" class="field-label">Collection</label>
-              <select id="collectionSelect" class="input"></select>
-            </div>
-            <div class="field">
-              <label for="tagsInput" class="field-label">Tags (comma-separated)</label>
-              <input id="tagsInput" type="text" class="input" placeholder="design, reference" />
-            </div>
-            <button id="saveBtn" type="submit" class="btn btn-primary btn-lg">Save to Strato</button>
-          </form>
-        </section>
+          </fieldset>
+          <p id="areaError" class="notice notice-error" role="alert"></p>
+          <p id="savedNotice" class="notice saved-notice" role="status"></p>
 
-        <section class="card sync-row" aria-label="Sync">
-          <div class="sync-meta">
-            <span class="muted">Last synced</span>
-            <span id="lastSyncedLabel">Never</span>
+          <div id="preview" class="preview">
+            <div id="thumb" class="thumb" hidden>
+              <img id="thumbImg" alt="Selected area" hidden />
+              <span id="thumbEmpty" class="muted">No area selected</span>
+            </div>
+            <div class="preview-fields">
+              <div class="field">
+                <label for="titleInput" class="field-label"></label>
+                <input id="titleInput" type="text" class="input" placeholder="Untitled page" required />
+              </div>
+              <p id="pageHost" class="muted page-host"></p>
+              <button id="reselectBtn" type="button" class="btn btn-secondary btn-small" hidden>Select again</button>
+            </div>
           </div>
+          <div class="field">
+            <label for="noteInput" class="field-label"></label>
+            <textarea id="noteInput" class="input" rows="2"></textarea>
+          </div>
+          <div class="field">
+            <label for="collectionSelect" class="field-label"></label>
+            <select id="collectionSelect" class="input"></select>
+          </div>
+          <div class="field">
+            <div class="label-row">
+              <label for="tagsInput" class="field-label"></label>
+              <span id="tagsHint" class="muted hint"></span>
+            </div>
+            <input id="tagsInput" type="text" class="input" placeholder="design, reference" aria-describedby="tagsHint" />
+          </div>
+          <button id="saveBtn" type="submit" class="btn btn-primary btn-lg"></button>
+        </form>
+
+        <section class="sync-row" aria-label="Sync">
+          <span><span class="muted">Last synced</span> <span id="lastSyncedLabel">Never</span></span>
           <button id="syncNowBtn" type="button" class="btn btn-text">Sync now</button>
         </section>
       </div>

@@ -1,4 +1,6 @@
 import { browser } from 'wxt/browser';
+import { createAreaCapture } from '@/lib/capture';
+import { createDraftStore } from '@/lib/draft';
 import { onBookmarkChanged, onBookmarkCreated, onBookmarkMoved, onBookmarkRemoved } from '@/lib/bookmark-events';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 import { createMessageListener } from '@/lib/handlers';
@@ -38,6 +40,9 @@ export default defineBackground(() => {
   function notify(title: string, message: string) {
     browser.notifications.create({ type: 'basic', iconUrl: browser.runtime.getURL(ICON as never), title, message });
   }
+
+  const drafts = createDraftStore();
+  const areaCapture = createAreaCapture({ drafts, notify });
 
   browser.runtime.onInstalled.addListener(() => {
     registerContextMenu();
@@ -92,7 +97,7 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener(
     createMessageListener(
-      { storage, configured, getContext },
+      { storage, configured, getContext, drafts, startAreaCapture: areaCapture.start },
     ) as Parameters<typeof browser.runtime.onMessage.addListener>[0],
   );
 });

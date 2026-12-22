@@ -114,6 +114,16 @@ export function createStratoApi(client: StratoClient): SupabaseApi {
     async softDeleteCollection(id) {
       check(await client.from('collections').update(deletedNow()).eq('id', id));
     },
+    async findItemByUrls(urls) {
+      const res = await client
+        .from('items')
+        .select('*')
+        .in('url', urls)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      return unwrap(res)[0] ?? null;
+    },
     async uploadMedia(path, blob, contentType) {
       check(await client.storage.from(MEDIA_BUCKET).upload(path, blob, { contentType, upsert: false }));
     },

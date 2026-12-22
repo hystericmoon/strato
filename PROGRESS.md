@@ -4,11 +4,13 @@ _Last saved: 2026-12-22_
 
 ## Where we are
 
-The web app is live at https://stratosave.vercel.app, with password reset (#17). The Android edge tab (#16) is merged.
+The web app is live at https://stratosave.vercel.app. #18 (Find in the extension), #19 (Find on Android) and #20 (automatic Android updates) are merged; `main` is green.
 
-Three draft PRs are finished and green, **waiting for the user's OK to merge**: Find in the extension, Find on Android, and automatic Android updates.
+**The first signed Android release is published: [Strato 1.0.3](https://github.com/hystericmoon/strato/releases/tag/android-v3)** (`android-v3`). The published APK was downloaded and checked: checksum, version, signing key, live Supabase and web addresses, no secret key inside. **Not confirmed yet: that it installs and works on the user's phone.** The optimised (minified) build has never run on a real phone.
 
-The user has the Android test build `strato-android-5.apk` (#19 and #20 together) and `strato-extension-4.zip` (#18).
+The user also has `strato-extension-4.zip`, the extension build with Find (#18).
+
+One small PR is open (#22). Hold it until 1.0.3 works on the phone: merging it publishes the next release, which is the first real test of the app updating itself.
 
 ## External services
 
@@ -22,13 +24,15 @@ The user has the Android test build `strato-android-5.apk` (#19 and #20 together
 
 ## Open PRs
 
-Merge in this order. All checks passed on 2026-12-22.
-
 | PR | Branch | What | Notes |
 |---|---|---|---|
-| [#18](https://github.com/hystericmoon/strato/pull/18) | `claude/extension-find` | Find side panel in the extension | Independent of the others |
-| [#19](https://github.com/hystericmoon/strato/pull/19) | `claude/android-find` | Find on Android | Also moves Room to 2.8.5: 2.7.0 sometimes stored a save without showing it |
-| [#20](https://github.com/hystericmoon/strato/pull/20) | `claude/android-auto-update` | Automatic Android updates | Includes #19's commits, so merge #19 first |
+| [#22](https://github.com/hystericmoon/strato/pull/22) (draft) | `claude/android-retry-race` | "Try again" waits for the failed download to finish | All checks passed on 2026-12-22. Fixes a flaky unit test (`a failed download can be tried again`) that stopped the first release attempt; users can't hit it. Until it merges, any release run can fail on that test: re-run the failed job. |
+
+## Android signing key
+
+- Created by the user with `scripts/android-signing-key.sh` and backed up (key file and password, kept apart). The user knows where; this repo is public, so don't write it here. The backup copy was not test-opened with `keytool`.
+- GitHub has all three secrets and three variables (the release run passed its settings check).
+- Certificate SHA-256 (public): `42947c432b3fb152ef56cff2bca238c27fbf41b78f30e6850ee4d6a93c3f2aff`. Every release must show this one.
 
 ## Follow-ups
 
@@ -44,20 +48,16 @@ Merge in this order. All checks passed on 2026-12-22.
 
 ## Next steps
 
-1. **User:** OK the three PRs, then merge #18, #19, #20 in that order.
-2. **User, after #20 merges:** set up releases (full steps in `docs/SETUP.md` → "Android releases").
-   1. On a computer with Java and an up-to-date copy of the repo: `bash scripts/android-signing-key.sh`.
-   2. Back up `~/strato-signing/` in a password manager. Losing it means everyone has to reinstall.
-   3. GitHub → Actions → Android release → Run workflow.
-   4. On the phone: let everything sync, uninstall the test build, install the first release, sign in, turn the edge tab back on.
-3. **Claude:** watch that first release run. It has never run on GitHub, and the minified app has never run on a phone.
+1. **User, on the phone:** check that the old test app's saves all show on the web (uninstalling deletes anything unsynced), uninstall it, install [strato-1.0.3.apk](https://github.com/hystericmoon/strato/releases/download/android-v3/strato-1.0.3.apk), sign in, turn the edge tab back on. Then try: library with images, sharing a link to Strato, Find, edge tab.
+2. **Claude, once the user says 1.0.3 works and OKs it:** merge #22 and watch the release run it starts. If 1.0.3 crashes, fix that first (suspect the minified build: `apps/android/app/proguard-rules.pro`).
+3. **User:** in the app's settings, check for updates. It should offer the new version and install it over 1.0.3 without losing anything. Automatic checks run every 12 hours.
 4. **User:** save `https://linear.app` while signed in on the live site. Colours should show Black. This is still the first real run of colour reading.
 5. **User:** try "Forgot password?" with a real email.
 6. Then direction B (project board) and C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
 
 ### Next prompt
 
-> continue session. Merge #18, #19 and #20 in that order if their checks still pass, then walk me through the Android signing key and watch the first release.
+> continue session. Strato 1.0.3 is on my phone and works. Merge #22 if its checks still pass, watch the release, then walk me through testing the update.
 
 ## Decisions log
 
@@ -83,5 +83,6 @@ Merge in this order. All checks passed on 2026-12-22.
 - Android SDK: `/opt/android-sdk` exists only in a container where it was installed. `dl.google.com` is allowed on the Default environment, so install it again with sdkmanager. Maven Central rate-limits; use the mirror `https://maven-central.storage-download.googleapis.com/maven2` through a Gradle init script.
 - `gh pr create` (GraphQL) is blocked. Use `gh api repos/hystericmoon/strato/pulls -f title=… -f head=… -f base=main -F draft=true -F body=@file`.
 - Android CI has no `apps/android/.env`. Move it aside before running the unit tests, or a test that depends on it passes here and fails there.
-- Test APKs are signed with this container's `debug.keystore` (gitignored). A new container makes a new key, so a test APK from it won't install over the user's current one. Releases from #20 end this.
+- Test APKs built here are signed with this container's `debug.keystore` (gitignored), so they won't install over a published release. For the phone, publish a release instead.
+- A release takes about 6 to 8 minutes. Re-run a failed one with `gh api -X POST repos/hystericmoon/strato/actions/runs/<id>/rerun-failed-jobs`; the version number stays the same. The Actions secrets and variables API is blocked here.
 - The GitHub API is blocked for other repositories. Read public tags with `git ls-remote`.

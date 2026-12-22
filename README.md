@@ -2,6 +2,8 @@
 
 Save links, images and notes from anywhere; find them everywhere.
 
+**New here? Start with [docs/SETUP.md](docs/SETUP.md)** (Supabase project, env files, running each app).
+
 | Path | What |
 |---|---|
 | `supabase/` | **The backend.** Migrations (schema, RLS, storage), edge functions, SQL tests. The single contract all clients follow. |

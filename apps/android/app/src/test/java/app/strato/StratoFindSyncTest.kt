@@ -55,7 +55,8 @@ class StratoFindSyncTest {
         db = Room.inMemoryDatabaseBuilder(context, StratoDatabase::class.java).allowMainThreadQueries().build()
         val session = SecureSessionStore(context.getSharedPreferences("find_sync", Context.MODE_PRIVATE))
         session.save(StoredSession("access", "refresh", userId, "a@b.c", System.currentTimeMillis() + 3_600_000))
-        settings = SettingsDataStore(context, session)
+        // Its own address, so the test does not depend on a local .env.
+        settings = SettingsDataStore(context, session, "https://test.supabase.co", "sb_publishable_test")
         // Answers every request itself and never calls proceed().
         val server = OkHttpClient.Builder().addInterceptor { chain -> respond(chain.request()) }.build()
         repository = VaultRepository(

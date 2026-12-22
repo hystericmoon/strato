@@ -182,8 +182,11 @@ class UpdateController(
 
     /** "Update", "Try again", and the continuation once installing has been allowed. */
     fun update() {
-        val info = _state.value.dialog?.info ?: return
-        if (downloadJob?.isActive == true) return
+        val dialog = _state.value.dialog ?: return
+        val info = dialog.info
+        // Not downloadJob.isActive: a job that has just shown "Failed" may still be finishing,
+        // and "Try again" would be ignored. download() waits for it instead.
+        if (dialog.step is UpdateStep.Downloading || dialog.step == UpdateStep.Verifying) return
         if (!manager.canInstallPackages()) {
             setStep(UpdateStep.NeedsPermission)
         } else {

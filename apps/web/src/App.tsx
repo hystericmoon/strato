@@ -86,11 +86,9 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    // The shared tokens follow the OS unless .light says otherwise, so always set one of the two.
+    root.classList.toggle('dark', theme === 'dark');
+    root.classList.toggle('light', theme === 'light');
     try {
       localStorage.setItem('strato-theme', theme);
     } catch {

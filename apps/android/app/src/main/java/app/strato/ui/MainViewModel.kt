@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -121,6 +122,10 @@ class MainViewModel(
 
     private val _isAuthBusy = MutableStateFlow(false)
     val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
+
+    /** Shown in the sign-in card until the next attempt or edit. */
+    private val _signInError = MutableStateFlow<SignInError?>(null)
+    val signInError: StateFlow<SignInError?> = _signInError.asStateFlow()
 
     val updates = UpdateController(
         manager = container.appUpdateManager,
@@ -266,6 +271,7 @@ class MainViewModel(
 
     fun signIn(email: String, password: String, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
+            _signInError.value = null
             _isAuthBusy.value = true
             val res = repository.signIn(email, password)
             _isAuthBusy.value = false
@@ -274,9 +280,18 @@ class MainViewModel(
                 onSuccess()
                 syncNow(silentIfNotSignedIn = true)
             }.onFailure { err ->
-                _snackbarMessages.tryEmit(err.message ?: "Sign-in failed")
+                val error = signInErrorFor(err)
+                // Only these messages are written on the device. Server responses may quote the email.
+                if (error == SignInError.NETWORK || error == SignInError.APP_SETUP) {
+                    Log.w(TAG, "Sign-in failed", err)
+                }
+                _signInError.value = error
             }
         }
+    }
+
+    fun clearSignInError() {
+        _signInError.value = null
     }
 
     fun refreshSession() {
@@ -357,6 +372,7 @@ class MainViewModel(
 
 }
 
+private const val TAG = "MainViewModel"
 private const val KEY_OWNER = "library_owner"
 private const val KEY_QUERY = "library_query"
 private const val KEY_COLLECTION = "library_collection"

@@ -21,9 +21,11 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class SupabaseApiException(
+open class SupabaseApiException(
     message: String,
-    val statusCode: Int = -1
+    val statusCode: Int = -1,
+    /** Supabase's `error_code`, e.g. "invalid_credentials", when the response had one. */
+    val errorCode: String? = null
 ) : IOException(message) {
     /**
      * 4xx other than 408/429 will fail the same way every time, so retrying is pointless.
@@ -32,6 +34,9 @@ class SupabaseApiException(
     val isRetryable: Boolean
         get() = statusCode !in 400..499 || statusCode == 408 || statusCode == 429
 }
+
+/** The build has no usable SUPABASE_URL or anon key, so no request can be made. */
+class SupabaseConfigException(message: String) : SupabaseApiException(message)
 
 class SupabaseClient(
     private val settingsDataStore: SettingsDataStore,
@@ -72,14 +77,14 @@ class SupabaseClient(
     fun validateSupabaseUrl(rawUrl: String): String {
         val cleaned = rawUrl.trim().trimEnd('/')
         if (cleaned.isBlank()) {
-            throw SupabaseApiException(
+            throw SupabaseConfigException(
                 "SUPABASE_URL is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in apps/android/.env and rebuild."
             )
         }
         val parsed = cleaned.toHttpUrlOrNull()
-            ?: throw SupabaseApiException("Invalid SUPABASE_URL format.")
+            ?: throw SupabaseConfigException("Invalid SUPABASE_URL format.")
         if (parsed.scheme != "https") {
-            throw SupabaseApiException("SUPABASE_URL must use HTTPS.")
+            throw SupabaseConfigException("SUPABASE_URL must use HTTPS.")
         }
         return cleaned
     }
@@ -91,7 +96,7 @@ class SupabaseClient(
             val settings = settingsDataStore.currentSettings()
             val baseUrl = validateSupabaseUrl(settings.supabaseUrl)
             if (settings.supabaseAnonKey.isBlank()) {
-                throw SupabaseApiException(
+                throw SupabaseConfigException(
                     "SUPABASE_ANON_KEY is missing. Set it in apps/android/.env and rebuild."
                 )
             }
@@ -111,7 +116,8 @@ class SupabaseClient(
                 if (!response.isSuccessful) {
                     throw SupabaseApiException(
                         parseError(bodyStr, "Sign-in failed (${response.code})"),
-                        response.code
+                        response.code,
+                        parseErrorCode(bodyStr)
                     )
                 }
                 val parsed = authResponseAdapter.fromJson(bodyStr)
@@ -396,6 +402,9 @@ class SupabaseClient(
             expiresAtMillis = expiresAtMillis
         )
     }
+
+    private fun parseErrorCode(body: String): String? =
+        runCatching { errorAdapter.fromJson(body)?.errorCode }.getOrNull()
 
     private fun parseError(body: String, fallback: String): String {
         if (body.isBlank()) return fallback

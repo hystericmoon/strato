@@ -47,14 +47,23 @@ class StratoEndToEndCujTest {
                 androidx.compose.ui.test.hasTestTag("capture_save_button")
             ).fetchSemanticsNodes().isEmpty()
         }
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(
+                androidx.compose.ui.test.hasText("developer.android.com")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("developer.android.com").assertIsDisplayed()
         composeTestRule.onNodeWithText("https://developer.android.com/compose", useUnmergedTree = true)
             .assertIsDisplayed()
 
         // 3. Verify Search filters live items accurately
         composeTestRule.onNodeWithTag("vault_search_input").performTextInput("nonexistent-xyz")
-        composeTestRule.waitForIdle()
+        // Results are computed off the main thread.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodes(
+                androidx.compose.ui.test.hasText("No matching references")
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("No matching references").assertIsDisplayed()
 
         // 4. Navigate to Capture & Sync Queue tab and verify pending item is queued in Room

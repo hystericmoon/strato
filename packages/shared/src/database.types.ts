@@ -60,6 +60,7 @@ export type Database = {
       items: {
         Row: {
           collection_id: string | null;
+          colors: string[] | null;
           created_at: string;
           deleted_at: string | null;
           description: string | null;
@@ -68,6 +69,8 @@ export type Database = {
           is_favorite: boolean;
           media_path: string | null;
           note: string | null;
+          patterns: string[] | null;
+          platform: string | null;
           rev: number;
           source: string | null;
           tags: string[];
@@ -80,6 +83,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           collection_id?: string | null;
+          colors?: string[] | null;
           created_at?: string;
           deleted_at?: string | null;
           description?: string | null;
@@ -88,6 +92,8 @@ export type Database = {
           is_favorite?: boolean;
           media_path?: string | null;
           note?: string | null;
+          patterns?: string[] | null;
+          platform?: string | null;
           rev?: number;
           source?: string | null;
           tags?: string[];
@@ -99,6 +105,7 @@ export type Database = {
         };
         Update: {
           collection_id?: string | null;
+          colors?: string[] | null;
           created_at?: string;
           deleted_at?: string | null;
           description?: string | null;
@@ -107,6 +114,8 @@ export type Database = {
           is_favorite?: boolean;
           media_path?: string | null;
           note?: string | null;
+          patterns?: string[] | null;
+          platform?: string | null;
           rev?: number;
           source?: string | null;
           tags?: string[];

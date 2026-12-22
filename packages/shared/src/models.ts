@@ -1,3 +1,4 @@
+import type { ColorFamily } from './colors.ts';
 import type { Database } from './database.types.ts';
 
 type Tables = Database['public']['Tables'];
@@ -45,6 +46,9 @@ export interface ScrapeResult {
   title: string;
   description: string;
   image_url: string | null; // og:image / twitter:image, absolute https URL
+  /** Colour families of that image. Empty: analysed, nothing usable
+   * (also for unsupported formats). Null or missing: no image, or a failure worth retrying. */
+  colors?: ColorFamily[] | null;
 }
 
 /** Max length of `items.note`, the user's answer to "Why are you saving this?". */

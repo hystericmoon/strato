@@ -1,3 +1,4 @@
+import { matchesFind, NO_FIND_CRITERIA, parseSearch, searchScore, type FindCriteria } from './find.ts';
 import type { Collection, Item } from './models.ts';
 
 export type QuickFilter = 'all' | 'favorites' | 'unsorted';
@@ -19,6 +20,7 @@ export interface FilterCriteria {
   collectionId: string | null;
   selectedTags: string[];
   searchQuery: string;
+  find?: FindCriteria;
 }
 
 export interface QuickCounts {
@@ -157,7 +159,8 @@ export function computeTagStats(items: Item[]): TagStat[] {
 
 /**
  * Filters active items by quick filter / collection (including sub-collections),
- * selected tag chips (AND semantics), and real-time search across title, note, description, URL, and tags.
+ * selected tag chips (AND semantics), pattern / platform / colour, and search. Newest first,
+ * or best match first when there is a query.
  */
 export function filterItems(
   items: Item[],
@@ -168,7 +171,10 @@ export function filterItems(
     ? getDescendantIds(collections, criteria.collectionId)
     : null;
 
-  const normalizedQuery = criteria.searchQuery.trim().toLowerCase();
+  const query = parseSearch(criteria.searchQuery);
+  const searching = query.terms.length > 0 || query.tags.length > 0;
+  const find = criteria.find ?? NO_FIND_CRITERIA;
+  const scores = new Map<string, number>();
   const normalizedTags = criteria.selectedTags.map((t) => t.trim().toLowerCase()).filter(Boolean);
 
   return items
@@ -192,24 +198,21 @@ export function filterItems(
         }
       }
 
-      if (normalizedQuery) {
-        const haystack = [
-          item.title,
-          item.note ?? '',
-          item.description ?? '',
-          item.url ?? '',
-          ...(item.tags ?? []),
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(normalizedQuery)) {
-          return false;
-        }
+      if (!matchesFind(item, find)) return false;
+
+      if (searching) {
+        const score = searchScore(item, query);
+        if (score === 0) return false;
+        scores.set(item.id, score);
       }
 
       return true;
     })
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort(
+      (a, b) =>
+        (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) ||
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
 }
 
 /**

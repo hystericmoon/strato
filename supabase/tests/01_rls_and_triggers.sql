@@ -32,3 +32,7 @@ select 'T6 user1 count', count(*), bool_and(title='y') from items;
 update items set note='progress dots feel light';
 select 'T7 note saved', bool_and(note='progress dots feel light') from items;
 update items set note=repeat('x', 2001); -- expect fail: note too long
+update items set patterns='{onboarding}', platform='mobile', colors='{teal,white}';
+select 'T8 find columns saved', bool_and(patterns='{onboarding}' and platform='mobile' and colors='{teal,white}') from items;
+update items set platform='tv'; -- expect fail: unknown platform
+update items set colors='{red,orange,yellow,green,teal}'; -- expect fail: too many colors

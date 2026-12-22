@@ -1,4 +1,4 @@
-import { SUPABASE_ANON_KEY, SUPABASE_URL, supabaseHost } from '@/lib/env';
+import { passwordResetUrl, SUPABASE_ANON_KEY, SUPABASE_URL, supabaseHost } from '@/lib/env';
 import { send, type Failure, type StateResponse } from '@/lib/messages';
 import { createStorage, DEFAULT_ROOT_FOLDER, type Theme } from '@/lib/storage';
 import type { SessionSummary } from '@/lib/types';
@@ -118,5 +118,11 @@ signOutBtn.addEventListener('click', async () => {
     say('Signed out.');
   } else say(failure(res, 'Could not sign out.'), 'error');
 });
+
+const resetUrl = passwordResetUrl();
+if (resetUrl) {
+  $<HTMLAnchorElement>('forgotLink').href = resetUrl;
+  $('forgotRow').hidden = false;
+}
 
 void hydrate();

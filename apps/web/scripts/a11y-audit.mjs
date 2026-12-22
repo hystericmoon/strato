@@ -413,7 +413,7 @@ const openWithKeyboard = async (page, locator) => {
   return opener;
 };
 
-const openCapture = (page) => openWithKeyboard(page, page.getByRole('button', { name: 'Capture', exact: true }));
+const openCapture = (page) => openWithKeyboard(page, page.getByRole('button', { name: 'Save', exact: true }));
 
 /** Each: name, auth?, listMode?, setup(page, vp), dialog?: {trigger(page), name} */
 const STATES = [
@@ -460,7 +460,7 @@ const STATES = [
   },
   {
     name: 'capture-link',
-    dialog: { name: 'Capture item', trigger: openCapture },
+    dialog: { name: 'Save reference', trigger: openCapture },
     setup: async (page) => {
       await openCapture(page);
     },
@@ -486,7 +486,7 @@ const STATES = [
     setup: async (page) => {
       await openCapture(page);
       await page.getByRole('tab', { name: 'Note' }).click();
-      await page.getByRole('button', { name: 'Save item' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
       await page.waitForTimeout(150);
     },
   },
@@ -529,7 +529,7 @@ const STATES = [
       const card = page.locator('[data-testid=moodboard-card], [data-testid=compact-list-row]').first();
       await card.getByRole('button', { name: /^Delete/ }).focus();
       await page.keyboard.press('Enter');
-      await page.waitForFunction(() => /trash/i.test(document.querySelector('[data-testid=strato-snackbar]')?.textContent || ''));
+      await page.waitForFunction(() => /deleted/i.test(document.querySelector('[data-testid=strato-snackbar]')?.textContent || ''));
     },
   },
 ];
@@ -773,7 +773,7 @@ async function interactionChecks(browser) {
     const L = 'interaction | delete + undo';
     await page.locator('[data-testid=moodboard-card] button[aria-label^="Delete"]').first().focus();
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => /trash/i.test(document.querySelector('[data-testid=strato-snackbar]')?.textContent || ''));
+    await page.waitForFunction(() => /deleted/i.test(document.querySelector('[data-testid=strato-snackbar]')?.textContent || ''));
     await page.waitForTimeout(100);
     const f = await page.evaluate(() => ({ el: window.__a11y.describe(document.activeElement), inMain: !!document.activeElement?.closest('main') }));
     if (!f.inMain) fail(L, 'focus lost after delete (2.4.3)', f.el);

@@ -135,7 +135,7 @@ export function AuthScreen({
         <section className="lg:col-span-7 space-y-6">
           <div className="space-y-3 max-w-xl">
             <h1 className="studio-heading-xl text-[var(--text-primary)]">
-              Visual references and bookmarks in one studio.
+              Links, images and notes in one studio.
             </h1>
             <p className="text-base leading-relaxed text-[var(--text-secondary)]">
               Save links with automatic page metadata, compress images straight to private
@@ -203,7 +203,7 @@ export function AuthScreen({
               </h2>
               <p className="text-sm text-[var(--text-secondary)]">
                 {mode === 'signin'
-                  ? 'Access your synced collections, tags, and visual boards.'
+                  ? 'Access your synced references, collections and tags.'
                   : 'Register with your email to sync across desktop and mobile.'}
               </p>
             </div>

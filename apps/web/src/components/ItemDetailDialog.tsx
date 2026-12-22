@@ -4,6 +4,8 @@ import {
   getDomain,
   isSafeDisplayUrl,
   parseTagsInput,
+  ITEM_NOTE_MAX_LENGTH,
+  SAVE_COPY,
   type Collection,
   type Item,
 } from '@strato/shared';
@@ -29,6 +31,7 @@ export function ItemDetailDialog({
   onDelete,
 }: ItemDetailDialogProps) {
   const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
   const [description, setDescription] = useState('');
   const [collectionId, setCollectionId] = useState('');
   const [tagsText, setTagsText] = useState('');
@@ -44,6 +47,7 @@ export function ItemDetailDialog({
     if (!item) return;
     setTitleInvalid(false);
     setTitle(item.title);
+    setNote(item.note ?? '');
     setDescription(item.description ?? '');
     setCollectionId(item.collection_id ?? '');
     setTagsText((item.tags ?? []).join(', '));
@@ -60,6 +64,7 @@ export function ItemDetailDialog({
   const domain = getDomain(item.url);
   const dirty =
     title !== item.title ||
+    note !== (item.note ?? '') ||
     description !== (item.description ?? '') ||
     collectionId !== (item.collection_id ?? '') ||
     tagsText !== (item.tags ?? []).join(', ') ||
@@ -80,6 +85,7 @@ export function ItemDetailDialog({
     try {
       await onUpdate(item.id, {
         title: title.trim(),
+        note: note.trim() || null,
         description: description.trim() || null,
         collection_id: collectionId || null,
         tags: parseTagsInput(tagsText),
@@ -88,7 +94,7 @@ export function ItemDetailDialog({
       if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to save item changes.'
+        err instanceof Error ? err.message : 'Unable to save your changes.'
       );
     } finally {
       setSaving(false);
@@ -103,7 +109,7 @@ export function ItemDetailDialog({
       await onDelete(item.id);
       if (mounted.current) onClose();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to delete item.');
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to delete reference.');
     } finally {
       setDeleting(false);
     }
@@ -147,7 +153,7 @@ export function ItemDetailDialog({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close item detail"
+                aria-label="Close reference detail"
                 className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] ui-transition shrink-0"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -173,7 +179,7 @@ export function ItemDetailDialog({
                   htmlFor="detail-title"
                   className="block text-sm font-medium text-[var(--text-primary)]"
                 >
-                  Title
+                  {SAVE_COPY.title}
                 </label>
                 <input
                   ref={titleRef}
@@ -185,6 +191,23 @@ export function ItemDetailDialog({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   className="w-full h-11 sm:h-10 px-3.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="detail-note"
+                  className="block text-sm font-medium text-[var(--text-primary)]"
+                >
+                  {SAVE_COPY.note}
+                </label>
+                <textarea
+                  id="detail-note"
+                  rows={2}
+                  maxLength={ITEM_NOTE_MAX_LENGTH}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] resize-y ui-transition"
                 />
               </div>
 
@@ -209,7 +232,7 @@ export function ItemDetailDialog({
                   htmlFor="detail-collection"
                   className="block text-sm font-medium text-[var(--text-primary)]"
                 >
-                  Collection
+                  {SAVE_COPY.collection}
                 </label>
                 <select
                   id="detail-collection"
@@ -217,7 +240,7 @@ export function ItemDetailDialog({
                   onChange={(e) => setCollectionId(e.target.value)}
                   className="w-full h-11 sm:h-10 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
                 >
-                  <option value="">Unsorted</option>
+                  <option value="">{SAVE_COPY.inbox}</option>
                   {collections.map((col) => (
                     <option key={col.id} value={col.id}>
                       {col.name}
@@ -231,7 +254,7 @@ export function ItemDetailDialog({
                   htmlFor="detail-tags"
                   className="block text-sm font-medium text-[var(--text-primary)]"
                 >
-                  Tags
+                  {SAVE_COPY.tags}
                 </label>
                 <input
                   id="detail-tags"
@@ -300,7 +323,7 @@ export function ItemDetailDialog({
                 disabled={saving || deleting}
                 className="min-h-[44px] sm:min-h-[38px] px-5 rounded-lg bg-[var(--cta-bg)] text-[var(--cta-fg)] hover:bg-[var(--cta-hover)] text-sm font-medium disabled:opacity-55 ui-transition"
               >
-                {saving ? 'Saving...' : 'Save changes'}
+                {saving ? SAVE_COPY.saving : 'Save changes'}
               </button>
             </div>
           </div>

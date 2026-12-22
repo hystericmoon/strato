@@ -27,6 +27,8 @@ export interface StratoApi {
   createCollection(input: CollectionInsert): Promise<Collection>;
   updateCollection(id: string, patch: CollectionUpdate): Promise<void>;
   softDeleteCollection(id: string): Promise<void>;
+  /** Newest non-deleted item whose url is one of these. */
+  findItemByUrls(urls: string[]): Promise<Item | null>;
   uploadMedia(path: string, blob: Blob, contentType: string): Promise<void>;
 }
 

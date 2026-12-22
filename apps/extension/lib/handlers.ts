@@ -1,8 +1,11 @@
+import { createDraftStore, type DraftStore } from './draft';
 import { isTrustedSender, type Message, type StateResponse } from './messages';
+import { saveArea } from './save-area';
+import { lookupUrls } from './saved';
 import type { Storage } from './storage';
 import { importChromeBookmarks, runIncrementalSync, saveCurrentTab, type SyncContext } from './sync-engine';
 import type { SessionSummary } from './types';
-import { errorMessage } from './util';
+import { errorMessage, validateHttpUrl } from './util';
 
 export interface AuthApi {
   signIn(email: string, password: string): Promise<SessionSummary>;
@@ -16,6 +19,8 @@ export interface HandlerDeps {
   getContext(): SyncContext & { api: SyncContext['api'] & AuthApi };
   storage: Storage;
   configured: boolean;
+  drafts?: DraftStore;
+  startAreaCapture?(tabId: unknown): Promise<unknown>;
 }
 
 export async function dispatchMessage(message: Message, deps: HandlerDeps): Promise<unknown> {
@@ -47,6 +52,11 @@ export async function dispatchMessage(message: Message, deps: HandlerDeps): Prom
     return response;
   }
 
+  const drafts = () => deps.drafts ?? createDraftStore();
+  if (message.type === 'START_AREA_CAPTURE') {
+    return deps.startAreaCapture ? deps.startAreaCapture(message.tabId) : { ok: false, error: 'Area capture is unavailable.' };
+  }
+
   const ctx = deps.getContext();
   switch (message.type) {
     case 'SYNC_NOW':
@@ -55,6 +65,13 @@ export async function dispatchMessage(message: Message, deps: HandlerDeps): Prom
       return importChromeBookmarks(ctx);
     case 'SAVE_CURRENT_TAB':
       return saveCurrentTab(ctx, message.payload);
+    case 'SAVE_AREA':
+      return saveArea(ctx, drafts(), message.payload ?? {});
+    case 'FIND_SAVED': {
+      const url = validateHttpUrl(message.url);
+      const found = url ? await ctx.api.findItemByUrls(lookupUrls(String(message.url))) : null;
+      return { ok: true, item: found && { id: found.id, source: found.source, created_at: found.created_at } };
+    }
     case 'SIGN_IN': {
       const session = await ctx.api.signIn(String(message.email ?? '').trim(), String(message.password ?? ''));
       return { ok: true, session };
@@ -62,6 +79,7 @@ export async function dispatchMessage(message: Message, deps: HandlerDeps): Prom
     case 'SIGN_OUT':
       await ctx.api.signOut();
       await storage.resetSyncState();
+      await drafts().clear();
       return { ok: true };
     case 'REFRESH_SESSION':
       return { ok: true, session: await ctx.api.refresh() };

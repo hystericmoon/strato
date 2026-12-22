@@ -74,7 +74,7 @@ describe('tombstones', () => {
     expect((await ctx.storage.getSyncState()).nodes).toEqual({});
   });
 
-  it('keeps items the server released to Unsorted when their collection is deleted', async () => {
+  it('keeps items the server released to Inbox when their collection is deleted', async () => {
     const { ctx, api, bm } = setup();
     const col = api.addCollection({ name: 'Folder' });
     const item = api.addItem({ url: 'https://a.test/', title: 'A', collection_id: col.id });
@@ -149,7 +149,7 @@ describe('echo-loop guard', () => {
     await onBookmarkChanged(ctx, chromeOf(item.id));
     expect(api.callsTo('updateItem')).toHaveLength(1);
 
-    // moved to the root (Unsorted)
+    // moved to the root (Inbox)
     await bm.move(chromeOf(item.id), { parentId: root });
     await onBookmarkMoved(ctx, chromeOf(item.id));
     expect(api.callsTo('updateItem')[1].args).toEqual([item.id, { collection_id: null }]);

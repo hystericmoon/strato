@@ -18,7 +18,7 @@ export default defineConfig({
   manifest: {
     name: 'Strato',
     description: 'Save pages and images to Strato and mirror your collections as Chrome bookmarks.',
-    permissions: ['bookmarks', 'storage', 'alarms', 'activeTab', 'contextMenus', 'notifications'],
+    permissions: ['bookmarks', 'storage', 'alarms', 'activeTab', 'scripting', 'contextMenus', 'notifications'],
     host_permissions: ['https://*.supabase.co/*', ...supabaseHostPermission()],
     optional_host_permissions: ['<all_urls>'],
     icons: { 16: 'icons/icon16.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' },

@@ -26,9 +26,8 @@
         try {
           var saved = localStorage.getItem('strato-theme');
           var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (saved === 'dark' || (!saved && prefersDark)) {
-            document.documentElement.classList.add('dark');
-          }
+          var dark = saved === 'dark' || (saved !== 'light' && prefersDark);
+          document.documentElement.classList.add(dark ? 'dark' : 'light');
         } catch (_) {}
       })();
     </script>

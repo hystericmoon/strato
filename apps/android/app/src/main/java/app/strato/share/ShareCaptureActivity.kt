@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import app.strato.R
 import app.strato.StratoApp
 import app.strato.data.prefs.AppSettings
 import app.strato.data.util.ClipboardInspector
@@ -41,13 +42,14 @@ import kotlinx.coroutines.launch
 
 /**
  * Handles Android Share Sheet (ACTION_SEND) intents for text/plain (URLs/notes) and image MIME
- * types (screenshots/photos) in a compact translucent Material 3 capture dialog.
+ * types (screenshots/photos) in a compact translucent save sheet.
  */
 class ShareCaptureActivity : ComponentActivity() {
 
     private var sharedTextState by mutableStateOf("")
     private var sharedSubjectState by mutableStateOf<String?>(null)
     private var sharedImageState by mutableStateOf<Uri?>(null)
+    private var noteState by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,8 +69,7 @@ class ShareCaptureActivity : ComponentActivity() {
             var errorMessage by remember { mutableStateOf<String?>(null) }
 
             StratoTheme(
-                themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColorEnabled
+                themeMode = settings.themeMode
             ) {
                 Box(
                     modifier = Modifier
@@ -94,12 +95,6 @@ class ShareCaptureActivity : ComponentActivity() {
                             ) { /* consume clicks inside card */ }
                     ) {
                         CaptureCardContent(
-                            headerTitle = "Save to Strato",
-                            headerSubtitle = if (sharedImageState != null) {
-                                "Shared image"
-                            } else {
-                                "Shared item"
-                            },
                             textOrUrl = sharedTextState,
                             onTextOrUrlChange = {
                                 sharedTextState = it
@@ -112,6 +107,8 @@ class ShareCaptureActivity : ComponentActivity() {
                             onSelectCollection = { selectedCollectionId = it },
                             tagsText = tagsText,
                             onTagsTextChange = { tagsText = it },
+                            note = noteState,
+                            onNoteChange = { noteState = it },
                             isSaving = isSaving,
                             errorMessage = errorMessage,
                             onPasteClick = {
@@ -136,18 +133,19 @@ class ShareCaptureActivity : ComponentActivity() {
                                         title = sharedSubjectState,
                                         imageUri = sharedImageState,
                                         collectionId = selectedCollectionId,
-                                        tagsInput = tagsText
+                                        tagsInput = tagsText,
+                                        note = noteState
                                     )
                                     isSaving = false
                                     res.onSuccess {
                                         Toast.makeText(
                                             this@ShareCaptureActivity,
-                                            "Saved to Strato",
+                                            getString(R.string.save_sheet_saved),
                                             Toast.LENGTH_SHORT
                                         ).show()
                                         finish()
                                     }.onFailure { err ->
-                                        errorMessage = err.message ?: "Failed to save capture"
+                                        errorMessage = err.message ?: "Unable to save"
                                     }
                                 }
                             },
@@ -166,6 +164,7 @@ class ShareCaptureActivity : ComponentActivity() {
     }
 
     private fun applyIncomingIntent(intent: Intent?) {
+        noteState = ""
         sharedTextState = extractSharedText(intent)
         sharedSubjectState = intent?.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
         sharedImageState = extractSharedImageUri(intent)

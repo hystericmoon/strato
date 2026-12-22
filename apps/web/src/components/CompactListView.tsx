@@ -46,6 +46,7 @@ function CompactRow({
     imageSrc && failedSrc !== imageSrc ? imageSrc : null;
   const safeHref = isSafeDisplayUrl(item.url) ? item.url : null;
   const domain = getDomain(item.url);
+  const snippet = item.note || item.description;
 
   return (
     <li
@@ -90,12 +91,12 @@ function CompactRow({
 
         <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] min-w-0 mt-0.5">
           {domain && <span className="font-mono-code shrink-0 text-[var(--text-muted)]">{domain}</span>}
-          {domain && item.description && (
+          {domain && snippet && (
             <span aria-hidden="true" className="shrink-0">
               ·
             </span>
           )}
-          {item.description && <span className="truncate">{item.description}</span>}
+          {snippet && <span className="truncate">{snippet}</span>}
         </div>
       </div>
 
@@ -170,7 +171,7 @@ export function CompactListView({
       data-testid="compact-list"
       className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)] overflow-hidden"
     >
-      <ul role="list" aria-label="Saved items" className="divide-y divide-[var(--border-subtle)]">
+      <ul role="list" aria-label="Saved references" className="divide-y divide-[var(--border-subtle)]">
         {items.map((item, index) => (
           <CompactRow
             key={item.id}

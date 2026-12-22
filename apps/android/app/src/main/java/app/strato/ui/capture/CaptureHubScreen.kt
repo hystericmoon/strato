@@ -148,7 +148,7 @@ fun CaptureHubScreen(
         item(key = "hub_title") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Capture & Sync Queue",
+                    text = "Save & Sync Queue",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -163,7 +163,7 @@ fun CaptureHubScreen(
         item(key = "capture_triggers_group") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Capture Triggers",
+                    text = "Save Triggers",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -460,11 +460,11 @@ fun CaptureHubScreen(
                         }
                         Column {
                             Text(
-                                text = "All captures synced",
+                                text = "Everything is synced",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Offline captures automatically wait here until network returns.",
+                                text = "Offline saves wait here until the network returns.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -536,7 +536,7 @@ private fun QueueItemCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.title ?: item.url ?: item.description ?: "Capture (${item.type})",
+                    text = item.title ?: item.url ?: item.description ?: "Saved ${item.type}",
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

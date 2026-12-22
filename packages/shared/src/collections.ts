@@ -116,7 +116,7 @@ export function getDescendantIds(
 }
 
 /**
- * Computes item counts for All Items, Favorites, and Unsorted quick filters.
+ * Computes item counts for all, favorites and Inbox (`unsorted`) quick filters.
  */
 export function computeQuickCounts(items: Item[]): QuickCounts {
   let all = 0;
@@ -157,7 +157,7 @@ export function computeTagStats(items: Item[]): TagStat[] {
 
 /**
  * Filters active items by quick filter / collection (including sub-collections),
- * selected tag chips (AND semantics), and real-time search across title, description, URL, and tags.
+ * selected tag chips (AND semantics), and real-time search across title, note, description, URL, and tags.
  */
 export function filterItems(
   items: Item[],
@@ -195,6 +195,7 @@ export function filterItems(
       if (normalizedQuery) {
         const haystack = [
           item.title,
+          item.note ?? '',
           item.description ?? '',
           item.url ?? '',
           ...(item.tags ?? []),

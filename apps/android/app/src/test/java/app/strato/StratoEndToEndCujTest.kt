@@ -40,7 +40,7 @@ class StratoEndToEndCujTest {
             .performTextInput("https://developer.android.com/compose")
         composeTestRule.onNodeWithTag("capture_tags_input")
             .performTextInput("android, compose")
-        composeTestRule.onNodeWithTag("capture_save_button").performClick()
+        composeTestRule.onNodeWithTag("capture_save_button").performScrollTo().performClick()
 
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
             composeTestRule.onAllNodes(
@@ -55,12 +55,12 @@ class StratoEndToEndCujTest {
         // 3. Verify Search filters live items accurately
         composeTestRule.onNodeWithTag("vault_search_input").performTextInput("nonexistent-xyz")
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("No matching captures").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No matching items").assertIsDisplayed()
 
         // 4. Navigate to Capture & Sync Queue tab and verify pending item is queued in Room
         composeTestRule.onNodeWithTag("nav_item_capture").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Capture & Sync Queue").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Save & Sync Queue").assertIsDisplayed()
         composeTestRule.onNodeWithTag("capture_bubble_switch").assertIsDisplayed()
         composeTestRule.onNodeWithTag("capture_screenshot_switch").assertIsDisplayed()
         composeTestRule.onNodeWithText("Offline Sync Queue (1)").assertIsDisplayed()

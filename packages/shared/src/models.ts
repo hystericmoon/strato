@@ -46,3 +46,24 @@ export interface ScrapeResult {
   description: string;
   image_url: string | null; // og:image / twitter:image, absolute https URL
 }
+
+/** Max length of `items.note`, the user's answer to "Why are you saving this?". */
+export const ITEM_NOTE_MAX_LENGTH = 2000;
+
+/**
+ * Wording shared by every save sheet, so all apps ask the same things in the same order:
+ * title, note, collection, tags, Save. Android mirrors these in strings.xml.
+ */
+export const SAVE_COPY = {
+  heading: 'Save reference',
+  title: 'Title',
+  note: 'Why are you saving this?',
+  collection: 'Collection',
+  /** Label of the null collection_id. */
+  inbox: 'Inbox',
+  tags: 'Tags',
+  tagsHint: 'Separate with commas',
+  save: 'Save',
+  saving: 'Saving…',
+  saved: 'Saved to Strato',
+} as const;

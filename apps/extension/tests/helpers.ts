@@ -105,7 +105,7 @@ export class FakeApi implements StratoApi {
   addItem(p: Partial<Item> & { url: string }): Item {
     const i: Item = {
       id: `i${++this.n}`, user_id: this.userId, collection_id: null, type: 'link', title: '', description: null,
-      image_url: null, media_path: null, tags: [], is_favorite: false, source: 'web',
+      image_url: null, media_path: null, note: null, tags: [], is_favorite: false, source: 'web',
       created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', deleted_at: null, rev: this.bump(), ...p,
     };
     this.items.push(i);
@@ -149,7 +149,17 @@ export class FakeApi implements StratoApi {
     this.log('softDeleteCollection', id);
     this.touch(this.collections.find((c) => c.id === id)!, { deleted_at: 'now' });
   }
-  async uploadMedia() {}
+  async findItemByUrls(urls: string[]) {
+    this.log('findItemByUrls', urls);
+    return (
+      this.items
+        .filter((i) => !i.deleted_at && i.url !== null && urls.includes(i.url))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+    );
+  }
+  async uploadMedia(path: string, blob: Blob, contentType: string) {
+    this.log('uploadMedia', path, blob.size, contentType);
+  }
 }
 
 export function setup(): { ctx: SyncContext; api: FakeApi; bm: FakeBookmarks } {

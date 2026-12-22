@@ -59,6 +59,7 @@ const items: Item[] = [
     description: 'Charred larch cantilevered studio.',
     image_url: null,
     media_path: 'u1/1-cabin.webp',
+    note: null,
     tags: ['architecture', 'nordic'],
     is_favorite: true,
     deleted_at: null,
@@ -77,6 +78,7 @@ const items: Item[] = [
     description: 'Courtyard light and shadow monograph.',
     image_url: null,
     media_path: null,
+    note: null,
     tags: ['architecture', 'concrete'],
     is_favorite: false,
     deleted_at: null,
@@ -95,6 +97,7 @@ const items: Item[] = [
     description: 'Use surfaceContainerLow for cards and surfaceContainerHigh for search.',
     image_url: null,
     media_path: null,
+    note: null,
     tags: ['m3', 'tokens'],
     is_favorite: true,
     deleted_at: null,
@@ -174,4 +177,17 @@ test('parseTagsInput normalizes and deduplicates comma-separated tags', () => {
     'm3',
     'editorial',
   ]);
+});
+
+test('filterItems search matches the note', () => {
+  const noted = items.map((item) =>
+    item.id === 'i1' ? { ...item, note: 'Reuse this joinery detail' } : item
+  );
+  const found = filterItems(noted, collections, {
+    quickFilter: 'all',
+    collectionId: null,
+    selectedTags: [],
+    searchQuery: 'JOINERY',
+  });
+  assert.deepEqual(found.map((item) => item.id), ['i1']);
 });

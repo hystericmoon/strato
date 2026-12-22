@@ -23,8 +23,7 @@ class MainActivity : ComponentActivity() {
             val settings by mainViewModel.settings.collectAsStateWithLifecycle()
 
             StratoTheme(
-                themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColorEnabled
+                themeMode = settings.themeMode
             ) {
                 StratoRoot(viewModel = mainViewModel)
             }

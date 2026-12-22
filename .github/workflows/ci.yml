@@ -120,7 +120,7 @@ jobs:
         # so psql's exit code is ignored and the output is asserted instead.
         run: |
           psql -X -f supabase/tests/01_rls_and_triggers.sql 2>&1 | tee db-test-output.txt
-          .github/scripts/check-db-tests.sh db-test-output.txt 6
+          .github/scripts/check-db-tests.sh db-test-output.txt 7
 
   android:
     name: Android (unit tests, debug build)

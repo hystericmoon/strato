@@ -1,7 +1,6 @@
 package app.strato.ui.settings
 
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -99,7 +98,6 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onToggleScreenshotPrompt: (Boolean) -> Unit,
     onSelectThemeMode: (String) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
     onSaveUpdatePrefs: (String, Boolean) -> Unit,
     onCheckUpdatesNow: (String?) -> Unit,
     modifier: Modifier = Modifier
@@ -392,7 +390,7 @@ fun SettingsScreen(
                             }
                         } else {
                             Text(
-                                text = "Sign in with your Supabase email and password to sync collections and captures.",
+                                text = "Sign in with your Supabase email and password to sync collections and saved items.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -576,35 +574,6 @@ fun SettingsScreen(
                                         label = { Text(label) }
                                     )
                                 }
-                            }
-                        }
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 12.dp)
-                                ) {
-                                    Text(
-                                        text = "Dynamic Color",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = "Match your Android wallpaper colors",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = settings.dynamicColorEnabled,
-                                    onCheckedChange = onToggleDynamicColor
-                                )
                             }
                         }
                     }

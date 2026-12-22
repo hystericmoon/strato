@@ -40,9 +40,9 @@ const many = (n: number) => Array.from({ length: n }, (_, i) => col(`c${i + 1}`)
 const values = (options: { value: string }[]) => options.map((o) => o.value);
 
 describe('buildCollectionPicker', () => {
-  it('offers only Unsorted when there are no collections', () => {
+  it('offers only Inbox when there are no collections', () => {
     expect(buildCollectionPicker([], ['gone'], 'gone')).toEqual({
-      groups: [{ label: null, options: [{ value: '', label: 'Unsorted' }] }],
+      groups: [{ label: null, options: [{ value: '', label: 'Inbox' }] }],
       selected: '',
     });
   });
@@ -74,7 +74,7 @@ describe('buildCollectionPicker', () => {
     expect(groups[1].options).toHaveLength(51);
   });
 
-  it('drops deleted recents and falls back to Unsorted', () => {
+  it('drops deleted recents and falls back to Inbox', () => {
     const { groups, selected } = buildCollectionPicker(many(6), ['gone', 'c3'], 'gone');
     expect(values(groups[0].options)).toEqual(['c3']);
     expect(selected).toBe('');
@@ -84,7 +84,7 @@ describe('buildCollectionPicker', () => {
   it('lists children after their parent with the full path', () => {
     const nested = [col('k', 'Kid', 'p'), col('o', 'Other'), col('p', 'Parent'), col('g', 'Grandkid', 'k'), col('x', 'Orphan', 'gone')];
     expect(buildCollectionPicker(nested, [], null).groups[0].options.map((o) => o.label)).toEqual([
-      'Unsorted',
+      'Inbox',
       'Other',
       'Parent',
       'Parent / Kid',
@@ -110,7 +110,7 @@ describe('addRecentCollection', () => {
     expect(addRecentCollection(['a', 'b', 'c'], 'c')).toEqual(['c', 'a', 'b']);
     expect(addRecentCollection(['a', 'b', 'c'], 'd')).toEqual(['d', 'a', 'b']);
   });
-  it('ignores Unsorted', () => {
+  it('ignores Inbox', () => {
     expect(addRecentCollection(['a'], null)).toEqual(['a']);
   });
 });

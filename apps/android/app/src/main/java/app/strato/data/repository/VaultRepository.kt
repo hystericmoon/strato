@@ -9,6 +9,7 @@ import app.strato.data.local.CollectionDao
 import app.strato.data.local.CollectionEntity
 import app.strato.data.local.SOURCE_ANDROID
 import app.strato.data.local.SyncStatus
+import app.strato.data.local.normalizeNote
 import app.strato.data.local.parseTags
 import app.strato.data.media.SignedUrlCache
 import app.strato.data.prefs.AppSettings
@@ -119,7 +120,8 @@ class VaultRepository(
         title: String? = null,
         imageUri: Uri? = null,
         collectionId: String? = null,
-        tagsInput: String = ""
+        tagsInput: String = "",
+        note: String? = null
     ): Result<CaptureItemEntity> = runCatching {
         val settings = settingsDataStore.currentSettings()
         val trimmedInput = rawTextOrUrl.trim()
@@ -160,6 +162,7 @@ class VaultRepository(
             titleIsAuto = userTitle == null,
             url = resolvedUrl,
             description = resolvedDescription,
+            note = normalizeNote(note),
             localImagePath = preparedLocalPath,
             collectionId = collectionId?.takeIf { it.isNotBlank() },
             tagsCsv = parseTags(tagsInput).joinToString(","),
@@ -319,6 +322,7 @@ class VaultRepository(
                 url = current.url,
                 title = current.title.orEmpty().take(500),
                 description = current.description?.take(20000),
+                note = normalizeNote(current.note),
                 imageUrl = current.imageUrl,
                 mediaPath = current.mediaPath,
                 tags = current.tagList(),
@@ -405,6 +409,7 @@ class VaultRepository(
                 titleIsAuto = false,
                 url = dto.url,
                 description = dto.description,
+                note = dto.note,
                 localImagePath = existing?.localImagePath,
                 imageUrl = dto.imageUrl,
                 mediaPath = dto.mediaPath,
@@ -442,7 +447,7 @@ class VaultRepository(
                 val host = runCatching { Uri.parse(url).host?.removePrefix("www.") }.getOrNull()
                 host ?: url?.take(48) ?: "Saved Link"
             }
-            CaptureType.IMAGE -> description?.take(48)?.ifBlank { null } ?: "Captured Image"
+            CaptureType.IMAGE -> description?.take(48)?.ifBlank { null } ?: "Saved Image"
             else -> description?.lineSequence()?.firstOrNull()?.take(60)?.ifBlank { null } ?: "Quick Note"
         }
     }

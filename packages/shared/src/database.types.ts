@@ -67,6 +67,7 @@ export type Database = {
           image_url: string | null;
           is_favorite: boolean;
           media_path: string | null;
+          note: string | null;
           rev: number;
           source: string | null;
           tags: string[];
@@ -86,6 +87,7 @@ export type Database = {
           image_url?: string | null;
           is_favorite?: boolean;
           media_path?: string | null;
+          note?: string | null;
           rev?: number;
           source?: string | null;
           tags?: string[];
@@ -104,6 +106,7 @@ export type Database = {
           image_url?: string | null;
           is_favorite?: boolean;
           media_path?: string | null;
+          note?: string | null;
           rev?: number;
           source?: string | null;
           tags?: string[];

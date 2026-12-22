@@ -72,6 +72,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import app.strato.R
 import app.strato.StratoApp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -84,6 +85,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -275,16 +277,16 @@ fun VaultScreen(
                                     text = if (isBubbleRunning) {
                                         "Edge Bubble Active"
                                     } else {
-                                        "Floating Capture Bubble"
+                                        "Floating Save Bubble"
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = bannerTitleColor
                                 )
                                 Text(
                                     text = if (isBubbleRunning) {
-                                        "Clipboard & screenshot capture ready"
+                                        "Ready to save from clipboard and screenshots"
                                     } else {
-                                        "Capture links or screenshots from any app"
+                                        "Save links or screenshots from any app"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = bannerSubtitleColor,
@@ -601,7 +603,7 @@ private fun VaultCaptureCard(
             if (imageModel != null) {
                 AsyncImage(
                     model = imageModel,
-                    contentDescription = item.title ?: "Captured image",
+                    contentDescription = item.title ?: "Saved image",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -653,9 +655,11 @@ private fun VaultCaptureCard(
                 }
             }
 
-            if (!item.description.isNullOrBlank() && item.description != item.title) {
+            val snippet = item.note?.takeIf { it.isNotBlank() }
+                ?: item.description?.takeIf { it.isNotBlank() && it != item.title }
+            if (snippet != null) {
                 Text(
-                    text = item.description,
+                    text = snippet,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 4,
@@ -883,7 +887,7 @@ private fun VaultEmptyStateCard(
             }
 
             Text(
-                text = if (hasFilters) "No matching captures" else "Your Strato vault is ready",
+                text = if (hasFilters) "No matching items" else "Your Strato vault is ready",
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
@@ -892,7 +896,7 @@ private fun VaultEmptyStateCard(
                 text = when {
                     hasFilters -> "Clear your search or switch filters to view saved items."
                     !isSignedIn -> "Save links, notes, and screenshots locally now, or sign in via Settings to sync."
-                    else -> "Tap Capture below, share from any app, or turn on the edge bubble."
+                    else -> "Tap Save below, share from any app, or turn on the edge bubble."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -922,7 +926,7 @@ private fun VaultEmptyStateCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Quick Capture")
+                        Text(stringResource(R.string.save_sheet_save))
                     }
                     if (!isSignedIn) {
                         OutlinedButton(

@@ -1,81 +1,75 @@
 package app.strato.ui.components
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import app.strato.R
 import app.strato.data.local.CollectionEntity
+import app.strato.data.local.MAX_NOTE_LENGTH
+import app.strato.data.local.parseTags
 import app.strato.data.util.ClipboardInspector
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CaptureCardContent(
-    headerTitle: String,
-    headerSubtitle: String? = null,
     textOrUrl: String,
     onTextOrUrlChange: (String) -> Unit,
     imageUri: Uri?,
@@ -85,6 +79,8 @@ fun CaptureCardContent(
     onSelectCollection: (String?) -> Unit,
     tagsText: String,
     onTagsTextChange: (String) -> Unit,
+    note: String,
+    onNoteChange: (String) -> Unit,
     isSaving: Boolean,
     errorMessage: String?,
     onPasteClick: () -> Unit,
@@ -93,338 +89,186 @@ fun CaptureCardContent(
     onPickPhotoClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val detectedMode = remember(textOrUrl, imageUri) {
-        when {
-            imageUri != null -> "Image"
-            ClipboardInspector.extractFirstUrl(textOrUrl) != null -> "Link"
-            else -> "Note"
-        }
+    val isPlainTextNote = remember(textOrUrl, imageUri) {
+        imageUri == null && textOrUrl.isNotBlank() && ClipboardInspector.extractFirstUrl(textOrUrl) == null
     }
-    val parsedTags = remember(tagsText) {
-        tagsText.split(",", " ")
-            .map { it.trim().removePrefix("#") }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .take(8)
-    }
+    // A note already typed stays visible, so nothing is ever saved from a hidden field.
+    val showNote = !isPlainTextNote || note.isNotBlank()
+    // With an image, the preview replaces the text field unless there is text that would be saved.
+    var showContentField by remember(imageUri) { mutableStateOf(imageUri == null || textOrUrl.isNotBlank()) }
+    if (textOrUrl.isNotBlank()) showContentField = true
+    val parsedTags = remember(tagsText) { parseTags(tagsText) }
     val canSave = !isSaving && (textOrUrl.isNotBlank() || imageUri != null)
+    val fieldShape = MaterialTheme.shapes.medium
 
-    LiquidGlassSurface(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        tint = MaterialTheme.colorScheme.surfaceContainerHigh,
-        glassAlpha = 0.94f,
-        shadowElevation = 0.dp
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f))
-            )
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = headerTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        LiquidGlassBadge(tint = MaterialTheme.colorScheme.secondaryContainer) {
-                            Icon(
-                                imageVector = when (detectedMode) {
-                                    "Image" -> Icons.Rounded.Image
-                                    "Link" -> Icons.Rounded.Link
-                                    else -> Icons.Rounded.NoteAlt
-                                },
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = detectedMode,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    if (!headerSubtitle.isNullOrBlank()) {
-                        Text(
-                            text = headerSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.save_sheet_heading),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() }
+                )
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("capture_close_button")
+                    modifier = Modifier.testTag("capture_close_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close capture card",
+                        contentDescription = stringResource(R.string.save_sheet_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    AnimatedVisibility(visible = imageUri != null) {
-                        imageUri?.let { uri ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, top = 10.dp)
-                                    .height(152.dp)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            ) {
-                                AsyncImage(
-                                    model = uri,
-                                    contentDescription = "Captured image preview",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.68f),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CloudUpload,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = "Uploads to media",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                                IconButton(
-                                    onClick = onClearImage,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .size(48.dp)
-                                        .testTag("capture_clear_image_button")
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.72f))
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remove attached image",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+            if (imageUri != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    AsyncImage(
+                        model = imageUri,
+                        contentDescription = stringResource(R.string.save_sheet_image_preview),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    FilledIconButton(
+                        onClick = onClearImage,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                        ),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(48.dp)
+                            .testTag("capture_clear_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.save_sheet_remove_image),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
+                }
+            }
 
-                    TextField(
+            Column {
+                if (showContentField) {
+                    OutlinedTextField(
                         value = textOrUrl,
                         onValueChange = onTextOrUrlChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("capture_url_note_input"),
-                        placeholder = {
-                            Text(
-                                text = if (imageUri != null) {
-                                    "Add a caption or note (optional)…"
-                                } else {
-                                    "Paste a URL or write a quick note…"
-                                },
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                        },
-                        textStyle = MaterialTheme.typography.bodyLarge,
-                        minLines = if (imageUri != null) 2 else 3,
+                        label = { Text(stringResource(R.string.save_sheet_content)) },
+                        shape = fieldShape,
+                        minLines = 2,
                         maxLines = 5,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
-                        )
-                    )
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
-                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .testTag("capture_url_note_input")
+                    )
+                }
+                // Wraps instead of clipping at large font sizes.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = onPasteClick,
+                        modifier = Modifier.testTag("capture_paste_button")
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.save_sheet_paste))
+                    }
+                    if (onPickPhotoClick != null) {
+                        TextButton(
+                            onClick = onPickPhotoClick,
+                            modifier = Modifier.testTag("capture_pick_photo_button")
                         ) {
-                            FilledTonalButton(
-                                onClick = onPasteClick,
-                                shapes = ButtonDefaults.shapes(),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                modifier = Modifier.testTag("capture_paste_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentPaste,
-                                    contentDescription = "Paste from clipboard",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = "Paste", maxLines = 1)
-                            }
-
-                            if (onPickPhotoClick != null) {
-                                FilledTonalButton(
-                                    onClick = onPickPhotoClick,
-                                    shapes = ButtonDefaults.shapes(),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                    modifier = Modifier.testTag("capture_pick_photo_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PhotoLibrary,
-                                        contentDescription = "Attach image from gallery",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(text = "Photo", maxLines = 1)
-                                }
-                            }
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.save_sheet_photo))
                         }
-
-                        if (textOrUrl.isNotEmpty()) {
-                            TextButton(
-                                onClick = { onTextOrUrlChange("") },
-                                shapes = ButtonDefaults.shapes(),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.testTag("capture_clear_text_button")
-                            ) {
-                                Text(
-                                    text = "Clear",
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
+                    }
+                    if (textOrUrl.isNotEmpty()) {
+                        TextButton(
+                            onClick = { onTextOrUrlChange("") },
+                            modifier = Modifier.testTag("capture_clear_text_button")
+                        ) {
+                            Text(stringResource(R.string.save_sheet_clear))
                         }
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "Collection",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            if (showNote) {
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { onNoteChange(it.take(MAX_NOTE_LENGTH)) },
+                    label = { Text(stringResource(R.string.save_sheet_note)) },
+                    shape = fieldShape,
+                    minLines = 2,
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("capture_note_input")
+                )
+            }
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(horizontal = 2.dp),
-                    modifier = Modifier.testTag("capture_collections_row")
+            var collectionMenuOpen by remember { mutableStateOf(false) }
+            val inbox = stringResource(R.string.save_sheet_inbox)
+            ExposedDropdownMenuBox(
+                expanded = collectionMenuOpen,
+                onExpandedChange = { collectionMenuOpen = it }
+            ) {
+                OutlinedTextField(
+                    value = collections.firstOrNull { it.id == selectedCollectionId }?.name ?: inbox,
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.save_sheet_collection)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = collectionMenuOpen) },
+                    shape = fieldShape,
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth()
+                        .testTag("capture_collections_row")
+                )
+                ExposedDropdownMenu(
+                    expanded = collectionMenuOpen,
+                    onDismissRequest = { collectionMenuOpen = false }
                 ) {
-                    item(key = "inbox_none") {
-                        FilterChip(
-                            selected = selectedCollectionId == null,
-                            onClick = { onSelectCollection(null) },
-                            label = { Text("Inbox") },
-                            leadingIcon = if (selectedCollectionId == null) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null
-                        )
-                    }
-                    items(collections, key = { it.id }) { collection ->
-                        val isSelected = selectedCollectionId == collection.id
-                        FilterChip(
-                            selected = isSelected,
+                    DropdownMenuItem(
+                        text = { Text(inbox) },
+                        onClick = {
+                            onSelectCollection(null)
+                            collectionMenuOpen = false
+                        }
+                    )
+                    collections.forEach { collection ->
+                        DropdownMenuItem(
+                            text = { Text(collection.name) },
                             onClick = {
-                                onSelectCollection(if (isSelected) null else collection.id)
-                            },
-                            label = {
-                                Text(
-                                    text = collection.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            } else null
+                                onSelectCollection(collection.id)
+                                collectionMenuOpen = false
+                            }
                         )
                     }
                 }
@@ -433,62 +277,28 @@ fun CaptureCardContent(
             OutlinedTextField(
                 value = tagsText,
                 onValueChange = onTagsTextChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("capture_tags_input"),
-                shape = MaterialTheme.shapes.large,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                ),
-                placeholder = { Text("Tags (comma separated)") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Tag,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                trailingIcon = if (tagsText.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { onTagsTextChange("") }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear tags",
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                } else null,
+                label = { Text(stringResource(R.string.save_sheet_tags)) },
+                supportingText = { Text(stringResource(R.string.save_sheet_tags_hint)) },
+                shape = fieldShape,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = { if (canSave) onSaveClick() }
-                )
+                keyboardActions = KeyboardActions(onDone = { if (canSave) onSaveClick() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("capture_tags_input")
             )
 
             if (parsedTags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     parsedTags.forEach { tag ->
+                        val removeLabel = stringResource(R.string.save_sheet_remove_tag, tag)
                         AssistChip(
-                            onClick = {
-                                val remaining = parsedTags.filterNot { it.equals(tag, ignoreCase = true) }
-                                onTagsTextChange(remaining.joinToString(", "))
-                            },
-                            label = {
-                                Text(
-                                    text = "#$tag",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            },
+                            onClick = { onTagsTextChange(parsedTags.filterNot { it == tag }.joinToString(", ")) },
+                            label = { Text("#$tag") },
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Remove tag $tag",
+                                    contentDescription = removeLabel,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -497,46 +307,60 @@ fun CaptureCardContent(
                 }
             }
 
-            if (!errorMessage.isNullOrBlank()) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
+            Column {
+                // Always composed so that a new error is a change inside a live region.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite }
                 ) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                    if (!errorMessage.isNullOrBlank()) {
+                        Surface(
+                            shape = fieldShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                 }
-            }
 
-            Button(
-                onClick = onSaveClick,
-                enabled = canSave,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("capture_save_button")
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("Saving…")
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Bookmark,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (canSave) "Save $detectedMode" else "Save")
+                Button(
+                    onClick = onSaveClick,
+                    enabled = canSave,
+                    // Progress text must stay readable while the button is disabled.
+                    colors = if (isSaving) {
+                        ButtonDefaults.buttonColors(
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    shape = fieldShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .testTag("capture_save_button")
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = LocalContentColor.current
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(stringResource(R.string.save_sheet_saving))
+                    } else {
+                        Text(stringResource(R.string.save_sheet_save))
+                    }
                 }
             }
         }

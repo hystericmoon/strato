@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,6 +59,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.strato.data.util.ClipboardInspector
 import app.strato.data.util.ClipboardPayload
+import app.strato.R
 import app.strato.ui.capture.CaptureHubScreen
 import app.strato.ui.components.CaptureCardContent
 import app.strato.ui.components.LiquidGlassBottomBar
@@ -112,7 +114,7 @@ fun StratoRoot(viewModel: MainViewModel) {
     val destinations = remember {
         listOf(
             NavDestinationItem(Routes.VAULT, "Vault", Icons.Rounded.Bookmark, Icons.Outlined.BookmarkBorder),
-            NavDestinationItem(Routes.CAPTURE, "Capture", Icons.Rounded.BubbleChart, Icons.Outlined.BubbleChart),
+            NavDestinationItem(Routes.CAPTURE, "Save", Icons.Rounded.BubbleChart, Icons.Outlined.BubbleChart),
             NavDestinationItem(Routes.SETTINGS, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
         )
     }
@@ -147,7 +149,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                     ExtendedFloatingActionButton(
                         onClick = { showQuickCaptureDialog = true },
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                        text = { Text("Capture") },
+                        text = { Text(stringResource(R.string.save_sheet_save)) },
                         modifier = Modifier.testTag("main_quick_capture_fab")
                     )
                 }
@@ -270,7 +272,6 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 onSignOut = viewModel::signOut,
                                 onToggleScreenshotPrompt = viewModel::setScreenshotAutoPrompt,
                                 onSelectThemeMode = viewModel::setThemeMode,
-                                onToggleDynamicColor = viewModel::setDynamicColor,
                                 onSaveUpdatePrefs = viewModel::saveUpdatePreferences,
                                 onCheckUpdatesNow = { endpoint -> viewModel.checkForUpdates(endpoint) }
                             )
@@ -286,6 +287,7 @@ fun StratoRoot(viewModel: MainViewModel) {
         var imageUri by remember { mutableStateOf<Uri?>(null) }
         var selectedCollectionId by remember { mutableStateOf(filterState.selectedCollectionId) }
         var tagsText by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
         var isSaving by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -309,14 +311,13 @@ fun StratoRoot(viewModel: MainViewModel) {
         ) {
             Box(
                 modifier = Modifier
-                    .imePadding()
+                    .safeDrawingPadding()
                     .padding(horizontal = 14.dp, vertical = 16.dp)
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
                 CaptureCardContent(
-                    headerTitle = "Quick Capture",
                     textOrUrl = textOrUrl,
                     onTextOrUrlChange = {
                         textOrUrl = it
@@ -329,6 +330,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                     onSelectCollection = { selectedCollectionId = it },
                     tagsText = tagsText,
                     onTagsTextChange = { tagsText = it },
+                    note = note,
+                    onNoteChange = { note = it },
                     isSaving = isSaving,
                     errorMessage = errorMessage,
                     onPasteClick = {
@@ -356,7 +359,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                             textOrUrl = textOrUrl,
                             imageUri = imageUri,
                             collectionId = selectedCollectionId,
-                            tagsInput = tagsText
+                            tagsInput = tagsText,
+                            note = note
                         ) { res ->
                             isSaving = false
                             res.onSuccess {

@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Builds a genuine version-1 database (the schema Room generated for the original app name), then opens it
- * with the v2 Room database so Room itself validates the migrated schema.
+ * with the current Room database so Room itself validates the migrated schema.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestStratoApp::class)
@@ -61,10 +61,10 @@ class StratoMigrationTest {
     }
 
     @Test
-    fun `v1 to v2 keeps unsynced captures and renames columns`() = runTest {
+    fun `v1 to latest keeps unsynced captures and renames columns`() = runTest {
         createV1()
         val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
-            .addMigrations(StratoDatabase.MIGRATION_1_2)
+            .addMigrations(StratoDatabase.MIGRATION_1_2, StratoDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -77,6 +77,7 @@ class StratoMigrationTest {
 
             val note = items.getByLocalId("n1")!!
             assertEquals("body text", note.description)
+            assertNull(note.note)
             assertEquals("a,b", note.tagsCsv)
             assertEquals(SyncStatus.PENDING, note.syncStatus)
             assertEquals("android", note.source)
@@ -101,6 +102,41 @@ class StratoMigrationTest {
 
             assertEquals(listOf("n1", "l1", "i1").toSet(), items.getPendingItems().map { it.localId }.toSet())
             assertTrue(items.getPendingItems().size == 3)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `v2 to v3 adds a null note and keeps unsynced captures`() = runTest {
+        createV1()
+        // Produce a real v2 file by running the shipped 1 -> 2 migration without Room.
+        FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("v1 file must exist")
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                        StratoDatabase.MIGRATION_1_2.migrate(db)
+                })
+                .build()
+        ).use { assertEquals(2, it.writableDatabase.version) }
+
+        val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
+            .addMigrations(StratoDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val items = db.captureItemDao()
+            assertEquals(setOf("n1", "l1", "i1"), items.getPendingItems().map { it.localId }.toSet())
+            val note = items.getByLocalId("n1")!!
+            assertEquals("body text", note.description)
+            assertNull(note.note)
+            assertEquals("desc", items.getByRemoteId("r1")!!.description)
+
+            items.update(note.copy(note = "because"))
+            assertEquals("because", items.getByLocalId("n1")!!.note)
         } finally {
             db.close()
         }

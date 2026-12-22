@@ -38,9 +38,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ import app.strato.BuildConfig
 import app.strato.R
 import app.strato.data.prefs.AppSettings
 import app.strato.service.ScreenshotObserver
+import app.strato.ui.SignInError
 import app.strato.ui.update.CheckStatus
 import app.strato.ui.update.UpdateState
 import app.strato.ui.components.StratoBadge
@@ -100,7 +103,9 @@ fun SettingsScreen(
     onToggleAutoUpdateCheck: (Boolean) -> Unit,
     onCheckUpdatesNow: () -> Unit,
     modifier: Modifier = Modifier,
-    passwordResetUrl: String? = passwordResetUrl(BuildConfig.WEB_APP_URL)
+    passwordResetUrl: String? = passwordResetUrl(BuildConfig.WEB_APP_URL),
+    signInError: SignInError? = null,
+    onClearSignInError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -112,6 +117,12 @@ fun SettingsScreen(
     var showPassword by remember { mutableStateOf(false) }
 
     var showSchemaReference by remember { mutableStateOf(false) }
+
+    // At screen level, not in the list item, so scrolling the card away keeps the error.
+    val clearSignInError by rememberUpdatedState(onClearSignInError)
+    DisposableEffect(Unit) {
+        onDispose { clearSignInError() }
+    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -373,7 +384,11 @@ fun SettingsScreen(
 
                             OutlinedTextField(
                                 value = email,
-                                onValueChange = { email = it },
+                                onValueChange = {
+                                    email = it
+                                    onClearSignInError()
+                                },
+                                isError = signInError == SignInError.CREDENTIALS,
                                 label = { Text("Email") },
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,
@@ -389,7 +404,11 @@ fun SettingsScreen(
                             @Suppress("DEPRECATION")
                             OutlinedTextField(
                                 value = password,
-                                onValueChange = { password = it },
+                                onValueChange = {
+                                    password = it
+                                    onClearSignInError()
+                                },
+                                isError = signInError == SignInError.CREDENTIALS,
                                 label = { Text("Password") },
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium,
@@ -424,6 +443,30 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .testTag("settings_password_input")
                             )
+
+                            if (signInError != null) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_sign_in_error")
+                                        .semantics(mergeDescendants = true) {
+                                            liveRegion = LiveRegionMode.Assertive
+                                        }
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.lucide_circle_alert),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(signInError.messageRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
 
                             Button(
                                 onClick = {

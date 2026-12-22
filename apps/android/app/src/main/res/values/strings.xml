@@ -74,4 +74,10 @@
     <string name="update_error_space">There isn\'t enough space. Free some up first.</string>
     <string name="update_error_download">The update couldn\'t be downloaded</string>
     <string name="update_error_installer">Android couldn\'t open the installer</string>
+    <string name="sign_in_error_network">Can\'t reach Strato. Check your connection and try again.</string>
+    <string name="sign_in_error_credentials">Email or password is incorrect.</string>
+    <string name="sign_in_error_email_not_confirmed">Confirm your email first. Open the link we sent you, then sign in.</string>
+    <string name="sign_in_error_rate_limited">Too many tries. Wait a minute, then try again.</string>
+    <string name="sign_in_error_app_setup">This version of Strato can\'t sign in. Check for updates below.</string>
+    <string name="sign_in_error_unknown">Sign-in didn\'t work. Try again in a moment.</string>
 </resources>

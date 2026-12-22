@@ -93,6 +93,7 @@ fun StratoRoot(viewModel: MainViewModel) {
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isAuthBusy by viewModel.isAuthBusy.collectAsStateWithLifecycle()
+    val signInError by viewModel.signInError.collectAsStateWithLifecycle()
     val isBubbleRunning by viewModel.isBubbleRunning.collectAsStateWithLifecycle()
     val updateState by viewModel.updates.state.collectAsStateWithLifecycle()
 
@@ -256,6 +257,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                             SettingsScreen(
                                 settings = settings,
                                 isAuthBusy = isAuthBusy,
+                                signInError = signInError,
+                                onClearSignInError = viewModel::clearSignInError,
                                 updateState = updateState,
                                 bottomContentPadding = 16.dp,
                                 onSignIn = viewModel::signIn,

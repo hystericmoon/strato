@@ -33,6 +33,7 @@ data class SupabaseAuthResponse(
 @JsonClass(generateAdapter = true)
 data class SupabaseErrorDto(
     val error: String? = null,
+    @Json(name = "error_code") val errorCode: String? = null,
     @Json(name = "error_description") val errorDescription: String? = null,
     val message: String? = null,
     val msg: String? = null,

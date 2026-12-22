@@ -30,7 +30,8 @@ git log --no-merges --format=%s "${prev:+android-v$prev..}HEAD" -- \
     -e 's/^[[:space:]]*([Aa]ndroid|feat|fix|perf)(\([^)]*\))?!?:[[:space:]]*//' \
     -e 's/[[:space:]]+/ /g' \
     -e 's/^ //' \
-    -e 's/[ .,;:]+$//' |
+    -e 's/[ .,;:]+$//' \
+    -e 's/( (reported|thanks|cc|by|from))+$//' |
   awk '
     length($0) < 4 || seen[tolower($0)]++ || count >= 6 { next }
     {

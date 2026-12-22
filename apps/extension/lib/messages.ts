@@ -17,7 +17,7 @@ export interface StateResponse {
   config: Config;
   session: SessionSummary | null;
   configured: boolean;
-  syncState: Pick<SyncState, 'last_synced_at' | 'last_error' | 'last_summary' | 'collections_cache'>;
+  syncState: Pick<SyncState, 'last_synced_at' | 'last_error' | 'last_summary' | 'collections_cache' | 'recent_collection_ids' | 'last_collection_id'>;
 }
 
 export type Failure = { ok: false; error?: string; reason?: string; skipped?: boolean };

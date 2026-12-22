@@ -40,6 +40,8 @@ export async function dispatchMessage(message: Message, deps: HandlerDeps): Prom
         last_error: state.last_error,
         last_summary: state.last_summary,
         collections_cache: state.collections_cache,
+        recent_collection_ids: state.recent_collection_ids,
+        last_collection_id: state.last_collection_id,
       },
     };
     return response;

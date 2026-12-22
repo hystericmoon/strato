@@ -62,6 +62,10 @@ export interface SyncState {
   /** chrome bookmark id -> snapshot. This is the sync map. */
   nodes: Record<string, NodeSnap>;
   collections_cache: CachedCollection[];
+  /** Collections most recently saved to, newest first. In sync state so sign-out clears it. */
+  recent_collection_ids: string[];
+  /** Target of the last save; null = Unsorted. */
+  last_collection_id: string | null;
   last_error: string | null;
   last_summary: SyncSummary | null;
 }
@@ -73,6 +77,8 @@ export const DEFAULT_SYNC_STATE: SyncState = {
   root_folder_id: null,
   nodes: {},
   collections_cache: [],
+  recent_collection_ids: [],
+  last_collection_id: null,
   last_error: null,
   last_summary: null,
 };
@@ -116,6 +122,7 @@ export function createStorage(area: Area = browser.storage.local, bootId: string
       cursors: { ...DEFAULT_SYNC_STATE.cursors, ...(saved.cursors ?? {}) },
       nodes: { ...(saved.nodes ?? {}) },
       collections_cache: Array.isArray(saved.collections_cache) ? saved.collections_cache : [],
+      recent_collection_ids: Array.isArray(saved.recent_collection_ids) ? saved.recent_collection_ids : [],
     };
   }
 

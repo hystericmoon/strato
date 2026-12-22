@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <style name="Theme.Strato" parent="android:Theme.DeviceDefault.NoActionBar" />
 
-    <style name="Theme.ClipVault.Transparent" parent="android:Theme.DeviceDefault.NoActionBar">
+    <style name="Theme.Strato.Transparent" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>

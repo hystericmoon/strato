@@ -1,0 +1,4 @@
+project_id = "strato"
+
+[functions.scrape]
+verify_jwt = true

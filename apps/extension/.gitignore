@@ -1,11 +1,7 @@
 node_modules/
-build/
-dist/
-coverage/
-.DS_Store
-*.log
+.output/
+.wxt/
 .env*
 !.env.example
-.aistudio/
-.agents/
-.taste-skill/
+*.log
+.DS_Store

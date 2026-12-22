@@ -17,13 +17,12 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  AppUser,
   CollectionNode,
+  QuickCounts,
   QuickFilter,
   TagStat,
-  ThemeMode,
-} from '../types/models';
-import type { QuickCounts } from '../utils/collections';
+} from '@strato/shared';
+import type { AppUser, ThemeMode } from '../types/ui';
 import { CollectionIcon } from './CollectionIcon';
 import { StratoMark } from './StratoMark';
 

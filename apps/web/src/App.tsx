@@ -1,23 +1,21 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { Bookmark, Loader2, Plus, RefreshCw, X } from 'lucide-react';
-import { initSupabase } from './lib/supabase';
-import type {
-  AppUser,
-  Item,
-  ItemType,
-  QuickFilter,
-  ThemeMode,
-  ViewMode,
-} from './types/models';
 import {
+  SCRAPE_FUNCTION,
   buildCollectionTree,
   computeQuickCounts,
   computeTagStats,
   filterItems,
-} from './utils/collections';
+  type Item,
+  type ItemType,
+  type QuickFilter,
+  type ScrapeResult,
+} from '@strato/shared';
+import { initSupabase, type StratoClient } from './lib/supabase';
+import type { AppUser, ThemeMode, ViewMode } from './types/ui';
 import { useWorkspaceData } from './hooks/useWorkspaceData';
 import { AuthScreen } from './components/AuthScreen';
+import { SetupError } from './components/SetupError';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { TopAppBar } from './components/TopAppBar';
 import { MasonryGrid } from './components/MasonryGrid';
@@ -59,9 +57,7 @@ function getInitialViewMode(): ViewMode {
 
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
-  const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
-  const [isSupabaseConfigured, setIsSupabaseConfigured] = useState(false);
-  const [supabaseConfigError, setSupabaseConfigError] = useState<string | null>(null);
+  const [{ client: supabase, configError: supabaseConfigError }] = useState(() => initSupabase());
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<AppUser | null>(null);
 
@@ -82,7 +78,6 @@ export default function App() {
   const [activeItem, setActiveItem] = useState<Item | null>(null);
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
 
-  const snackbarTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -108,90 +103,48 @@ export default function App() {
   }, [viewMode]);
 
   const showSnackbar = useCallback(
-    (message: string, actionLabel?: string, onAction?: () => void) => {
-      if (snackbarTimerRef.current) {
-        window.clearTimeout(snackbarTimerRef.current);
-      }
-      setSnackbar({
-        id: Date.now(),
-        message,
-        actionLabel,
-        onAction,
-      });
-      snackbarTimerRef.current = window.setTimeout(() => {
-        setSnackbar(null);
-      }, 4500);
+    (message: string, actionLabel?: string, onAction?: () => void, durationMs = 4500) => {
+      setSnackbar({ id: Date.now(), message, actionLabel, onAction, durationMs });
     },
     []
   );
+  const dismissSnackbar = useCallback(() => setSnackbar(null), []);
 
   useEffect(() => {
-    return () => {
-      if (snackbarTimerRef.current) {
-        window.clearTimeout(snackbarTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | null = null;
-
-    async function bootstrapAuth() {
-      try {
-        const { client, isConfigured, configError } = await initSupabase();
-        if (!active) return;
-        setSupabase(client);
-        setIsSupabaseConfigured(isConfigured);
-        setSupabaseConfigError(configError);
-
-        if (!client || !isConfigured) {
-          return;
-        }
-
-        const {
-          data: { session },
-        } = await client.auth.getSession();
-
-        if (!active) return;
-
-        if (session?.user) {
-          setUser({
-            id: session.user.id,
-            email: session.user.email || 'Account',
-          });
-        }
-
-        const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
-          if (!active) return;
-          if (nextSession?.user) {
-            setUser({
-              id: nextSession.user.id,
-              email: nextSession.user.email || 'Account',
-            });
-          } else {
-            setUser(null);
-          }
-        });
-
-        unsubscribe = () => listener.subscription.unsubscribe();
-      } catch (err) {
-        if (!active) return;
-        setSupabaseConfigError(
-          err instanceof Error ? err.message : 'Unable to initialize authentication.'
-        );
-      } finally {
-        if (active) setAuthReady(true);
-      }
+    if (!supabase) {
+      setAuthReady(true);
+      return;
     }
+    let active = true;
 
-    void bootstrapAuth();
+    void supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (active && session?.user) {
+          setUser({ id: session.user.id, email: session.user.email || 'Account' });
+        }
+      })
+      .catch(() => {
+        // No readable session: fall through to the sign-in screen.
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setUser(
+        nextSession?.user
+          ? { id: nextSession.user.id, email: nextSession.user.email || 'Account' }
+          : null
+      );
+    });
 
     return () => {
       active = false;
-      unsubscribe?.();
+      listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [supabase]);
 
   const handleItemSynced = useCallback(
     (syncedItem: Item) => {
@@ -215,17 +168,95 @@ export default function App() {
     reload,
     createCollection,
     deleteCollection,
+    restoreCollection,
+    getImageSrc,
     uploadMediaImage,
     createItem,
     updateItem,
     toggleFavorite,
     softDeleteItem,
+    restoreItem,
   } = useWorkspaceData({
     supabase,
     user,
     onItemSynced: handleItemSynced,
     onNotify: handleNotify,
   });
+
+  const handleDeleteItem = useCallback(
+    async (itemId: string) => {
+      try {
+        await softDeleteItem(itemId);
+      } catch (err) {
+        showSnackbar(err instanceof Error ? err.message : 'Unable to delete item.');
+        return;
+      }
+      showSnackbar(
+        'Moved to trash',
+        'Undo',
+        () => {
+          void restoreItem(itemId).catch((err) =>
+            showSnackbar(err instanceof Error ? err.message : 'Unable to restore item.')
+          );
+        },
+        6000
+      );
+    },
+    [softDeleteItem, restoreItem, showSnackbar]
+  );
+
+  const handleDeleteCollection = useCallback(
+    async (collectionId: string) => {
+      let restorePoint;
+      try {
+        restorePoint = await deleteCollection(collectionId);
+      } catch (err) {
+        showSnackbar(err instanceof Error ? err.message : 'Unable to delete collection.');
+        return;
+      }
+      if (!restorePoint) return;
+      const point = restorePoint;
+      setSelectedCollectionId((current) => (current === collectionId ? null : current));
+      setQuickFilter((current) => (selectedCollectionId === collectionId ? 'all' : current));
+      showSnackbar(
+        'Collection deleted',
+        'Undo',
+        () => {
+          void restoreCollection(point).catch((err) =>
+            showSnackbar(err instanceof Error ? err.message : 'Unable to restore collection.')
+          );
+        },
+        6000
+      );
+    },
+    [deleteCollection, restoreCollection, selectedCollectionId, showSnackbar]
+  );
+
+  const handleScrape = useCallback(
+    async (url: string): Promise<ScrapeResult> => {
+      if (!supabase) throw new Error('Supabase is not configured.');
+      const { data, error: fnError } = await supabase.functions.invoke<ScrapeResult>(
+        SCRAPE_FUNCTION,
+        { body: { url } }
+      );
+      if (fnError) {
+        let message = 'Could not retrieve metadata for this URL.';
+        const response = (fnError as { context?: unknown }).context;
+        if (response instanceof Response) {
+          try {
+            const body = (await response.json()) as { error?: string };
+            if (body.error) message = body.error;
+          } catch {
+            // Non-JSON error body; keep the generic message.
+          }
+        }
+        throw new Error(message);
+      }
+      if (!data) throw new Error('Could not retrieve metadata for this URL.');
+      return data;
+    },
+    [supabase]
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -347,6 +378,10 @@ export default function App() {
     }
   }
 
+  if (!supabase) {
+    return <SetupError message={supabaseConfigError ?? 'Supabase is not configured.'} />;
+  }
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center">
@@ -369,8 +404,6 @@ export default function App() {
     return (
       <AuthScreen
         supabase={supabase}
-        isSupabaseConfigured={isSupabaseConfigured}
-        configError={supabaseConfigError}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
       />
@@ -417,19 +450,7 @@ export default function App() {
           setCollectionDialogParentId(parentId);
           setCollectionDialogOpen(true);
         }}
-        onDeleteCollection={async (colId) => {
-          try {
-            await deleteCollection(colId);
-            if (selectedCollectionId === colId) {
-              setSelectedCollectionId(null);
-              setQuickFilter('all');
-            }
-          } catch (err) {
-            showSnackbar(
-              err instanceof Error ? err.message : 'Unable to delete collection.'
-            );
-          }
-        }}
+        onDeleteCollection={(colId) => void handleDeleteCollection(colId)}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         onSignOut={() => void handleSignOut()}
       />
@@ -610,6 +631,7 @@ export default function App() {
           ) : viewMode === 'grid' ? (
             <MasonryGrid
               items={filteredItems}
+              getImageSrc={getImageSrc}
               collectionsById={collectionsById}
               onSelectItem={setActiveItem}
               onToggleFavorite={(item) => {
@@ -619,18 +641,13 @@ export default function App() {
                   );
                 });
               }}
-              onDeleteItem={(id) => {
-                void softDeleteItem(id).catch((err) => {
-                  showSnackbar(
-                    err instanceof Error ? err.message : 'Unable to delete item.'
-                  );
-                });
-              }}
+              onDeleteItem={(id) => void handleDeleteItem(id)}
               onTagClick={handleToggleTag}
             />
           ) : (
             <CompactListView
               items={filteredItems}
+              getImageSrc={getImageSrc}
               collectionsById={collectionsById}
               onSelectItem={setActiveItem}
               onToggleFavorite={(item) => {
@@ -640,13 +657,7 @@ export default function App() {
                   );
                 });
               }}
-              onDeleteItem={(id) => {
-                void softDeleteItem(id).catch((err) => {
-                  showSnackbar(
-                    err instanceof Error ? err.message : 'Unable to delete item.'
-                  );
-                });
-              }}
+              onDeleteItem={(id) => void handleDeleteItem(id)}
             />
           )}
         </main>
@@ -667,6 +678,7 @@ export default function App() {
             }}
             onInspectExisting={(existing) => setActiveItem(existing)}
             onUploadImage={uploadMediaImage}
+            onScrape={handleScrape}
             onCreateItem={createItem}
           />
         </Suspense>
@@ -688,15 +700,16 @@ export default function App() {
         <Suspense fallback={null}>
           <ItemDetailDialog
             item={activeItem}
+            imageSrc={getImageSrc(activeItem)}
             collections={collections}
             onClose={() => setActiveItem(null)}
             onUpdate={updateItem}
-            onDelete={softDeleteItem}
+            onDelete={handleDeleteItem}
           />
         </Suspense>
       )}
 
-      <Snackbar snackbar={snackbar} onDismiss={() => setSnackbar(null)} />
+      <Snackbar snackbar={snackbar} onDismiss={dismissSnackbar} />
     </div>
   );
 }

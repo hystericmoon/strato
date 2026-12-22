@@ -1,8 +1,0 @@
-{
-  "name": "Strato",
-  "description": "Personal bookmark library and visual moodboard studio with automatic page metadata, client-side image compression, and real-time sync.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

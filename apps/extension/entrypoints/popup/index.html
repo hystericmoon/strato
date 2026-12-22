@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Strato</title>
+    <meta name="manifest.type" content="browser_action" />
+    <link rel="stylesheet" href="../../assets/m3-tokens.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="popup-header">
+      <h1 class="popup-brand">Strato</h1>
+      <div class="popup-header-actions">
+        <button id="themeToggleBtn" type="button" class="m3-btn m3-btn-text" aria-label="Switch to dark theme">Dark</button>
+        <button id="openOptionsBtn" type="button" class="m3-btn m3-btn-text">Options</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="m3-card" aria-labelledby="saveHeading">
+        <h2 id="saveHeading" class="sr-only">Save current tab</h2>
+        <form id="saveTabForm" class="field-stack">
+          <div>
+            <label for="tabTitleInput" class="m3-field-label">Page title</label>
+            <input id="tabTitleInput" type="text" class="m3-pill-input" placeholder="Untitled page" required />
+          </div>
+          <div>
+            <label for="tabUrlInput" class="m3-field-label">URL</label>
+            <input id="tabUrlInput" type="url" class="m3-pill-input m3-mono" placeholder="https://example.com" required />
+          </div>
+          <div>
+            <span id="collectionLabel" class="m3-field-label">Collection</span>
+            <div id="collectionChips" class="m3-chip-group" role="group" aria-labelledby="collectionLabel"></div>
+          </div>
+          <div>
+            <label for="tagsInput" class="m3-field-label">Tags (comma-separated)</label>
+            <input id="tagsInput" type="text" class="m3-pill-input" placeholder="design, reference" />
+          </div>
+          <button id="saveBtn" type="submit" class="m3-btn m3-btn-filled">Save to Strato</button>
+        </form>
+      </section>
+
+      <section class="m3-card-compact sync-row" aria-labelledby="syncHeading">
+        <h2 id="syncHeading" class="sr-only">Sync</h2>
+        <div class="sync-meta">
+          <span>Last synced</span>
+          <span id="lastSyncedLabel" class="m3-mono">Never</span>
+        </div>
+        <div id="status" class="m3-banner" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div class="sync-actions">
+          <button id="syncNowBtn" type="button" class="m3-btn m3-btn-tonal">Sync now</button>
+          <button id="importBtn" type="button" class="m3-btn m3-btn-outlined">Import Chrome bookmarks</button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

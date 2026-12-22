@@ -18,26 +18,22 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type {
-  Collection,
-  CreateItemInput,
-  Item,
-  ItemType,
-  ScrapedMetadata,
-} from '../types/models';
 import {
+  compressImageClientSide,
   findDuplicateItem,
+  formatBytes,
   getDomain,
   isSafeDisplayUrl,
   isValidHttpUrl,
   normalizeUrl,
-} from '../utils/url';
-import { parseTagsInput } from '../utils/collections';
-import {
-  compressImageClientSide,
-  formatBytes,
+  parseTagsInput,
+  type Collection,
   type CompressedImageResult,
-} from '../utils/imageCompress';
+  type Item,
+  type ItemType,
+  type ScrapeResult,
+} from '@strato/shared';
+import type { CreateItemInput } from '../types/ui';
 
 interface CaptureDialogProps {
   open: boolean;
@@ -48,7 +44,9 @@ interface CaptureDialogProps {
   existingItems: Item[];
   onClose: () => void;
   onInspectExisting: (item: Item) => void;
+  /** Uploads to the private bucket; resolves to the object path (`media_path`). */
   onUploadImage: (compressed: CompressedImageResult) => Promise<string>;
+  onScrape: (url: string) => Promise<ScrapeResult>;
   onCreateItem: (input: CreateItemInput) => Promise<Item>;
 }
 
@@ -62,6 +60,7 @@ export function CaptureDialog({
   onClose,
   onInspectExisting,
   onUploadImage,
+  onScrape,
   onCreateItem,
 }: CaptureDialogProps) {
   const [activeTab, setActiveTab] = useState<ItemType>(initialTab);
@@ -143,11 +142,7 @@ export function CaptureDialog({
     setErrorMessage(null);
 
     try {
-      const response = await fetch(`/api/scrape?url=${encodeURIComponent(candidate)}`);
-      const payload = (await response.json()) as ScrapedMetadata & { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || 'Could not retrieve metadata for this URL.');
-      }
+      const payload = await onScrape(candidate);
 
       setLastScrapedUrl(candidate);
       if (payload.title) {
@@ -156,8 +151,8 @@ export function CaptureDialog({
       if (payload.description) {
         setDescription(payload.description);
       }
-      if (payload.cover_image_url && isSafeDisplayUrl(payload.cover_image_url)) {
-        setCoverImageUrl(payload.cover_image_url);
+      if (payload.image_url && isSafeDisplayUrl(payload.image_url)) {
+        setCoverImageUrl(payload.image_url);
       }
       setScrapeNote('Metadata fetched from page.');
     } catch (err) {
@@ -241,7 +236,8 @@ export function CaptureDialog({
           url: cleanUrl,
           title: finalTitle,
           description: description.trim() || null,
-          cover_image_url: coverImageUrl && isSafeDisplayUrl(coverImageUrl) ? coverImageUrl : null,
+          image_url: coverImageUrl && isSafeDisplayUrl(coverImageUrl) ? coverImageUrl : null,
+          media_path: null,
           tags: parsedTags,
           is_favorite: isFavorite,
         });
@@ -263,14 +259,15 @@ export function CaptureDialog({
 
       setSaving(true);
       try {
-        const uploadedUrl = await onUploadImage(compressedImage);
+        const mediaPath = await onUploadImage(compressedImage);
         await onCreateItem({
           type: 'image',
           collection_id: targetCollectionId,
           url: null,
           title: finalTitle,
           description: description.trim() || null,
-          cover_image_url: uploadedUrl,
+          image_url: null,
+          media_path: mediaPath,
           tags: parsedTags,
           is_favorite: isFavorite,
         });
@@ -296,7 +293,8 @@ export function CaptureDialog({
         url: null,
         title: title.trim(),
         description: description.trim() || null,
-        cover_image_url: null,
+        image_url: null,
+        media_path: null,
         tags: parsedTags,
         is_favorite: isFavorite,
       });

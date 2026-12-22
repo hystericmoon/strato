@@ -477,7 +477,7 @@ fun SettingsScreen(
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("settings_sign_in_button")
                             ) {
                                 if (isAuthBusy) {

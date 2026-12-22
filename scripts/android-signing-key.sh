@@ -182,10 +182,10 @@ set_variable() {
         "Use the publishable key (sb_publishable_...) and run this again."
     fi
   else
-    case "$value" in
-      https://*) ;;
-      *) stop "$name must start with https://. Run this again with the right address." ;;
-    esac
+    if ! [[ $value =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+      stop "$name must be one address like https://example.com." \
+        "Check it wasn't pasted twice, then run this again."
+    fi
   fi
   printf '%s' "$value" | gh variable set "$name" --repo "$repo"
 }

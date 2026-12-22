@@ -1,22 +1,31 @@
 package app.strato
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.strato.data.prefs.AppSettings
 import app.strato.data.prefs.SecureSessionStore
@@ -36,6 +45,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,11 +66,12 @@ class StratoSignInErrorTest {
     private var error by mutableStateOf<SignInError?>(null)
     private var onScreen by mutableStateOf(true)
 
-    private fun show(initial: SignInError?) {
+    private fun show(initial: SignInError?, fontScale: Float = 1f) {
         error = initial
         compose.setContent {
             StratoTheme {
-                if (onScreen) {
+                val density = Density(LocalDensity.current.density, fontScale)
+                if (onScreen) CompositionLocalProvider(LocalDensity provides density) {
                     SettingsScreen(
                         settings = AppSettings(),
                         isAuthBusy = false,
@@ -205,5 +216,22 @@ class StratoSignInErrorTest {
         show(null)
         compose.onNodeWithTag("settings_sign_in_error").assertDoesNotExist()
         assertFields(notInError)
+    }
+
+    @Test
+    fun `sign in button is 48dp at normal text size`() {
+        show(null)
+        compose.onNodeWithTag("settings_sign_in_button").assertHeightIsEqualTo(48.dp)
+    }
+
+    @Test
+    fun `sign in label is not clipped at 200 percent text`() {
+        show(null, fontScale = 2f)
+        val layouts = mutableListOf<TextLayoutResult>()
+        val label = hasText("Sign In") and hasAnyAncestor(hasTestTag("settings_sign_in_button"))
+        compose.onNode(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        // Height only: text widths are not real under Robolectric.
+        assertFalse(layouts.single().didOverflowHeight)
     }
 }

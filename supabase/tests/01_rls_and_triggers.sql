@@ -29,3 +29,6 @@ update items set user_id='11111111-1111-1111-1111-111111111111';
 select 'T5 owner immutable', user_id='22222222-2222-2222-2222-222222222222' from items;
 set request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
 select 'T6 user1 count', count(*), bool_and(title='y') from items;
+update items set note='progress dots feel light';
+select 'T7 note saved', bool_and(note='progress dots feel light') from items;
+update items set note=repeat('x', 2001); -- expect fail: note too long

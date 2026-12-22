@@ -47,14 +47,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -70,11 +74,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.strato.R
 import app.strato.StratoApp
+import app.strato.data.find.FindCriteria
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CaptureType
 import app.strato.data.local.CollectionEntity
 import app.strato.data.local.SyncStatus
 import app.strato.data.prefs.AppSettings
+import app.strato.ui.LibraryResults
 import app.strato.ui.VaultFilterState
 import app.strato.ui.components.StratoBadge
 import app.strato.ui.components.StratoIconTile
@@ -98,7 +104,7 @@ private val vaultItemDateFormat = object : ThreadLocal<SimpleDateFormat>() {
 fun VaultScreen(
     settings: AppSettings,
     collections: List<CollectionEntity>,
-    items: List<CaptureItemEntity>,
+    library: LibraryResults,
     pendingCount: Int,
     filterState: VaultFilterState,
     isRefreshing: Boolean,
@@ -108,6 +114,8 @@ fun VaultScreen(
     onQueryChange: (String) -> Unit,
     onSelectCollection: (String?) -> Unit,
     onSelectType: (String?) -> Unit,
+    onFindChange: (FindCriteria) -> Unit,
+    onClearFilters: () -> Unit,
     onCreateCollection: (String, (Boolean) -> Unit) -> Unit,
     onOpenUrl: (String) -> Unit,
     onRetryItem: (String) -> Unit,
@@ -122,6 +130,22 @@ fun VaultScreen(
     val collectionMap = remember(collections) { collections.associateBy { it.id } }
     var showCreateCollectionDialog by remember { mutableStateOf(false) }
     var previewImageModel by remember { mutableStateOf<Any?>(null) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    val filtersFocus = remember { FocusRequester() }
+    var filtersWereShown by remember { mutableStateOf(false) }
+    LaunchedEffect(showFilters) {
+        if (showFilters) {
+            filtersWereShown = true
+        } else if (filtersWereShown) {
+            // The button can be scrolled out of the list, and then there is nothing to focus.
+            runCatching { filtersFocus.requestFocus() }
+        }
+    }
+    val find = filterState.find
+    val canFilter = library.facets.patterns.isNotEmpty() || library.facets.platforms.isNotEmpty() ||
+        library.facets.colors.isNotEmpty() || find.activeCount > 0
+    val hasActiveFilters = filterState.query.isNotBlank() || filterState.selectedType != null ||
+        find.activeCount > 0
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -129,7 +153,9 @@ fun VaultScreen(
         modifier = modifier.fillMaxSize()
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("vault_list"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -253,7 +279,7 @@ fun VaultScreen(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface
                     ),
-                    placeholder = { Text("Search links, notes, or #tags…") },
+                    placeholder = { Text("Describe what you remember") },
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.lucide_search),
@@ -355,24 +381,39 @@ fun VaultScreen(
                 }
             }
 
-            if (items.isEmpty()) {
+            if (canFilter || hasActiveFilters) {
+                item(key = "find_section") {
+                    FindBar(
+                        find = find,
+                        canFilter = canFilter,
+                        canReset = hasActiveFilters,
+                        onOpen = { showFilters = true },
+                        onChange = onFindChange,
+                        onReset = onClearFilters,
+                        buttonModifier = Modifier.focusRequester(filtersFocus)
+                    )
+                }
+            }
+
+            if (library.scopeCount > 0) {
+                item(key = "result_count") {
+                    ResultCount(library)
+                }
+            }
+
+            if (library.loaded && library.items.isEmpty()) {
                 item(key = "vault_empty") {
                     VaultEmptyStateCard(
                         isSignedIn = settings.isSignedIn,
-                        hasFilters = filterState.query.isNotBlank() ||
-                            filterState.selectedCollectionId != null ||
-                            filterState.selectedType != null,
+                        hasFilters = hasActiveFilters,
+                        advice = noMatchAdvice(library.filter),
                         onOpenQuickCapture = onOpenQuickCapture,
                         onOpenSettings = onOpenSettings,
-                        onClearFilters = {
-                            onQueryChange("")
-                            onSelectCollection(null)
-                            onSelectType(null)
-                        }
+                        onClearFilters = onClearFilters
                     )
                 }
             } else {
-                items(items, key = { it.localId }) { item ->
+                items(library.items, key = { it.localId }) { item ->
                     VaultCaptureCard(
                         item = item,
                         collectionName = item.collectionId?.let { collectionMap[it]?.name },
@@ -391,6 +432,16 @@ fun VaultScreen(
                 }
             }
         }
+    }
+
+    if (showFilters) {
+        FilterSheet(
+            find = find,
+            available = library.facets,
+            resultCount = library.items.size,
+            onChange = onFindChange,
+            onDismiss = { showFilters = false }
+        )
     }
 
     if (showCreateCollectionDialog) {
@@ -767,6 +818,7 @@ private fun StatusChipPill(
 private fun VaultEmptyStateCard(
     isSignedIn: Boolean,
     hasFilters: Boolean,
+    advice: String,
     onOpenQuickCapture: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearFilters: () -> Unit
@@ -789,7 +841,7 @@ private fun VaultEmptyStateCard(
             )
             Text(
                 text = when {
-                    hasFilters -> "Clear your search or switch filters to view saved references."
+                    hasFilters -> advice
                     !isSignedIn -> "Save links, notes, and screenshots on this device now, or sign in via Settings to sync."
                     else -> "Tap Save below, share from any app, or turn on the edge tab."
                 },
@@ -807,7 +859,7 @@ private fun VaultEmptyStateCard(
                         onClick = onClearFilters,
                         shape = MaterialTheme.shapes.medium
                     ) {
-                        Text("Clear Filters")
+                        Text("Clear filters")
                     }
                 } else {
                     Button(

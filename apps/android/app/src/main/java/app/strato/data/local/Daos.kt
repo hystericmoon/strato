@@ -52,6 +52,9 @@ interface CaptureItemDao {
     @Query("SELECT * FROM capture_items WHERE remoteId IN (:remoteIds)")
     suspend fun getByRemoteIds(remoteIds: List<String>): List<CaptureItemEntity>
 
+    @Query("SELECT localId FROM capture_items WHERE localId IN (:localIds) AND syncStatus != 'SYNCED'")
+    suspend fun getUnsyncedLocalIds(localIds: List<String>): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: CaptureItemEntity)
 
@@ -104,6 +107,7 @@ interface CaptureItemDao {
             imageUrl = :imageUrl,
             mediaPath = :mediaPath,
             rev = :rev,
+            titleIsAuto = 0,
             syncStatus = 'SYNCED',
             lastError = NULL,
             updatedAt = :updatedAt

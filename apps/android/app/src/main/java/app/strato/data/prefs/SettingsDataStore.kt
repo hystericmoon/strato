@@ -71,7 +71,9 @@ data class AppSettings(
 
 class SettingsDataStore(
     private val context: Context,
-    val sessionStore: SecureSessionStore = SecureSessionStore.create(context)
+    val sessionStore: SecureSessionStore = SecureSessionStore.create(context),
+    private val supabaseUrl: String = AppSettings.bakedSupabaseUrl(),
+    private val supabaseAnonKey: String = AppSettings.bakedSupabaseAnonKey()
 ) {
 
     private object Keys {
@@ -140,8 +142,8 @@ class SettingsDataStore(
         emitAll(
             combine(context.stratoDataStore.data, sessionStore.flow) { prefs, session ->
                 AppSettings(
-                    supabaseUrl = AppSettings.bakedSupabaseUrl(),
-                    supabaseAnonKey = AppSettings.bakedSupabaseAnonKey(),
+                    supabaseUrl = supabaseUrl,
+                    supabaseAnonKey = supabaseAnonKey,
                     accessToken = session.accessToken,
                     refreshToken = session.refreshToken,
                     userId = session.userId,

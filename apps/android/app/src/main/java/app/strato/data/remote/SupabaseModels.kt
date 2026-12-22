@@ -83,10 +83,17 @@ data class SupabaseItemDto(
     @Json(name = "created_at") val createdAt: String? = null,
     @Json(name = "updated_at") val updatedAt: String? = null,
     @Json(name = "deleted_at") val deletedAt: String? = null,
-    val rev: Long = 0L
+    val rev: Long = 0L,
+    val patterns: List<String>? = null,
+    val platform: String? = null,
+    val colors: List<String>? = null
 )
 
-/** Insert/upsert body for public.items. [id] is client-generated so retries are idempotent. */
+/**
+ * Insert/upsert body for public.items. [id] is client-generated so retries are idempotent.
+ * patterns, platform and colors are deliberately absent: an upsert only touches the columns it
+ * names, so what was set elsewhere survives.
+ */
 @JsonClass(generateAdapter = true)
 data class CreateItemRequest(
     val id: String,

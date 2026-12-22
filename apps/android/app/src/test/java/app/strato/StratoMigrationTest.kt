@@ -64,7 +64,7 @@ class StratoMigrationTest {
     fun `v1 to latest keeps unsynced captures and renames columns`() = runTest {
         createV1()
         val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
-            .addMigrations(StratoDatabase.MIGRATION_1_2, StratoDatabase.MIGRATION_2_3)
+            .addMigrations(StratoDatabase.MIGRATION_1_2, StratoDatabase.MIGRATION_2_3, StratoDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -124,7 +124,7 @@ class StratoMigrationTest {
         ).use { assertEquals(2, it.writableDatabase.version) }
 
         val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
-            .addMigrations(StratoDatabase.MIGRATION_2_3)
+            .addMigrations(StratoDatabase.MIGRATION_2_3, StratoDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -137,6 +137,55 @@ class StratoMigrationTest {
 
             items.update(note.copy(note = "because"))
             assertEquals("because", items.getByLocalId("n1")!!.note)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `v3 to v4 adds null find columns and keeps every row`() = runTest {
+        createV1()
+        // Produce a real v3 file by running the shipped migrations without Room.
+        FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = error("v1 file must exist")
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
+                        StratoDatabase.MIGRATION_1_2.migrate(db)
+                        StratoDatabase.MIGRATION_2_3.migrate(db)
+                        // A synced link that was saved on this phone with an automatic title.
+                        db.execSQL("UPDATE capture_items SET titleIsAuto = 1, rev = 42 WHERE localId = 's1'")
+                    }
+                })
+                .build()
+        ).use { assertEquals(3, it.writableDatabase.version) }
+
+        val db = Room.databaseBuilder(context, StratoDatabase::class.java, dbName)
+            .addMigrations(StratoDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val items = db.captureItemDao()
+            assertEquals(setOf("n1", "l1", "i1"), items.getPendingItems().map { it.localId }.toSet())
+            listOf("n1", "l1", "i1", "s1").forEach {
+                val row = items.getByLocalId(it)!!
+                assertNull(row.patternsCsv)
+                assertNull(row.platform)
+                assertNull(row.colorsCsv)
+            }
+            val synced = items.getByLocalId("s1")!!
+            assertEquals("desc", synced.description)
+            assertEquals(42L, synced.rev)
+            assertEquals(false, synced.titleIsAuto)
+            assertEquals("a pending row still gets its title scraped", true, items.getByLocalId("l1")!!.titleIsAuto)
+            assertEquals("Research", db.collectionDao().getAll().single().name)
+
+            // An empty list stays distinct from "not set".
+            items.update(synced.copy(patternsCsv = "", platform = "none"))
+            assertEquals("", items.getByLocalId("s1")!!.patternsCsv)
+            assertNull(items.getByLocalId("s1")!!.colorsCsv)
         } finally {
             db.close()
         }

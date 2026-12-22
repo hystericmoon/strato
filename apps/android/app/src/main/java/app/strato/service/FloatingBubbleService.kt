@@ -426,9 +426,14 @@ class FloatingBubbleService : Service() {
         val view = overlayView ?: return
         view.removeCallbacks(closeButtonRunnable)
         val accessibility = getSystemService(AccessibilityManager::class.java)
-        if (isButtonOpen && !accessibility.isTouchExplorationEnabled) {
-            view.postDelayed(closeButtonRunnable, BUTTON_TIMEOUT_MILLIS)
+        if (!isButtonOpen || accessibility.isTouchExplorationEnabled) return
+        // Longer for people who set "Time to take action" in Android's accessibility settings.
+        val timeout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            accessibility.getRecommendedTimeoutMillis(BUTTON_TIMEOUT_MILLIS, AccessibilityManager.FLAG_CONTENT_CONTROLS)
+        } else {
+            BUTTON_TIMEOUT_MILLIS
         }
+        view.postDelayed(closeButtonRunnable, timeout.toLong())
     }
 
     private fun moveTabBy(delta: Float) {
@@ -685,7 +690,7 @@ class FloatingBubbleService : Service() {
         private const val CHANNEL_ID = "strato_floating_bubble"
         private const val NOTIFICATION_ID = 4102
         private const val ACTION_STOP = "app.strato.action.STOP_BUBBLE"
-        private const val BUTTON_TIMEOUT_MILLIS = 5_000L
+        private const val BUTTON_TIMEOUT_MILLIS = 5_000
 
         val isRunningFlow = MutableStateFlow(false)
 

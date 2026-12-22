@@ -16,7 +16,7 @@ import {
   type ScrapeResult,
 } from '@strato/shared';
 import { parseItemParam, stripItemParam } from './lib/deepLink';
-import { availableFacets, withGuesses } from './lib/findIndex';
+import { availableFacets } from './lib/findIndex';
 import { parseFindParams, withFindParams } from './lib/findUrl';
 import { initSupabase, type StratoClient } from './lib/supabase';
 import type { AppUser, ThemeMode, ViewMode } from './types/ui';
@@ -381,20 +381,16 @@ export default function App() {
     previousUserId.current = userId;
   }, [user?.id]);
 
-  // Filtering runs on copies that remember their guesses; the views get the real items.
-  const indexed = useMemo(() => items.map(withGuesses), [items]);
-  const itemsById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
-
   /** Everything in the current library view, before tags, filters and search. */
   const scopeItems = useMemo(
     () =>
-      filterItems(indexed, collections, {
+      filterItems(items, collections, {
         quickFilter,
         collectionId: selectedCollectionId,
         selectedTags: [],
         searchQuery: '',
       }),
-    [indexed, collections, quickFilter, selectedCollectionId]
+    [items, collections, quickFilter, selectedCollectionId]
   );
   const facets = useMemo(() => availableFacets(scopeItems), [scopeItems]);
 
@@ -406,8 +402,8 @@ export default function App() {
         selectedTags,
         searchQuery: deferredQuery,
         find,
-      }).map((copy) => itemsById.get(copy.id)!),
-    [scopeItems, itemsById, collections, quickFilter, selectedCollectionId, selectedTags, deferredQuery, find]
+      }),
+    [scopeItems, collections, quickFilter, selectedCollectionId, selectedTags, deferredQuery, find]
   );
 
   const filteredItems = useMemo(
@@ -491,7 +487,6 @@ export default function App() {
     setQuickFilter(null);
     setSelectedCollectionId(colId);
   }
-
 
   function openCaptureModal() {
     setPastedImageFile(null);

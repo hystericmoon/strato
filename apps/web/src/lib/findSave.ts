@@ -1,5 +1,5 @@
 /** What the detail dialog writes to `patterns` and `platform`. Guesses stay unsaved until the user saves. */
-import { itemPatterns, itemPlatform, type Item, type PatternId, type PlatformId } from '@strato/shared';
+import { NO_PLATFORM, itemPatterns, itemPlatform, type Item, type PatternId, type PlatformId } from '@strato/shared';
 
 export interface FindDraft {
   patterns: PatternId[];
@@ -32,11 +32,11 @@ export function showsSuggestion(item: Item, draft: FindDraft): { patterns: boole
 }
 
 /** The columns to write on save: a group the user changed, or a suggestion they saw and kept. */
-export function findPatch(item: Item, draft: FindDraft): { patterns?: PatternId[]; platform?: PlatformId | null } {
+export function findPatch(item: Item, draft: FindDraft): { patterns?: PatternId[]; platform?: PlatformId | typeof NO_PLATFORM } {
   const changed = findDraftChanges(item, draft);
   const suggested = showsSuggestion(item, draft);
   return {
     ...(changed.patterns || suggested.patterns ? { patterns: draft.patterns } : {}),
-    ...(changed.platform || suggested.platform ? { platform: draft.platform } : {}),
+    ...(changed.platform || suggested.platform ? { platform: draft.platform ?? NO_PLATFORM } : {}),
   };
 }

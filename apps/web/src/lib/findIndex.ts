@@ -1,9 +1,3 @@
-/**
- * The shared contract re-reads an item's words every time it needs a guess, several times
- * per item and keystroke. This remembers each guess on a copy of the item, so filtering
- * thousands of references stays fast. The copies are for filtering only: never show or
- * save them, they no longer say what the user actually set.
- */
 import {
   COLOR_FAMILIES,
   PATTERNS,
@@ -16,24 +10,6 @@ import {
   type PatternId,
   type PlatformId,
 } from '@strato/shared';
-
-/** Stands for "guessed: neither", so it is not guessed again. Matches no platform. */
-const NO_PLATFORM = 'none';
-
-const cache = new WeakMap<Item, Item>();
-
-export function withGuesses(item: Item): Item {
-  let copy = cache.get(item);
-  if (!copy) {
-    copy = {
-      ...item,
-      patterns: item.patterns ?? itemPatterns(item).value,
-      platform: item.platform ?? itemPlatform(item).value ?? NO_PLATFORM,
-    };
-    cache.set(item, copy);
-  }
-  return copy;
-}
 
 export interface Facets {
   patterns: PatternId[];

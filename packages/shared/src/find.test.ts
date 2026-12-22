@@ -56,6 +56,11 @@ test('an emptied answer beats the guess', () => {
   assert.deepEqual(itemPatterns(item({ title: 'Pricing', patterns: [] })), { value: [], guessed: false });
 });
 
+test('platform set to none is not guessed again', () => {
+  const it = item({ title: 'Mobile onboarding', platform: 'none' });
+  assert.deepEqual(itemPlatform(it), { value: null, guessed: false });
+});
+
 test('platform guess', () => {
   assert.equal(itemPlatform(item({ title: 'iOS settings' })).value, 'mobile');
   assert.equal(itemPlatform(item({ title: 'Mobile and desktop' })).value, null);

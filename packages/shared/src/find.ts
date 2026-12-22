@@ -25,6 +25,8 @@ export const PLATFORMS = [
   { id: 'web', label: 'Web', words: ['web app', 'website', 'desktop', 'browser'] },
 ] as const;
 export type PlatformId = (typeof PLATFORMS)[number]['id'];
+/** Stored when the user says it is neither. Null means nobody has said, so clients guess. */
+export const NO_PLATFORM = 'none';
 
 export interface FindCriteria {
   /** Any of these. */
@@ -47,6 +49,16 @@ const mentions = (text: string, words: readonly string[]) =>
 const ownWords = (item: Item) =>
   normalize([item.title, item.note ?? '', (item.tags ?? []).join(' '), item.url ?? ''].join(' '));
 
+/** Remembers a result per item object, so items must be replaced rather than changed in place. */
+function perItem<T>(compute: (item: Item) => T): (item: Item) => T {
+  const cache = new WeakMap<Item, { value: T }>();
+  return (item) => {
+    let hit = cache.get(item);
+    if (!hit) cache.set(item, (hit = { value: compute(item) }));
+    return hit.value;
+  };
+}
+
 export interface Facet<T> {
   value: T;
   /** True when nobody set it: show it as a suggestion, never as fact. */
@@ -58,23 +70,26 @@ export interface Facet<T> {
  * description is left out: marketing copy names every feature. Guesses are never stored,
  * so better word lists improve old references too.
  */
-export function itemPatterns(item: Item): Facet<PatternId[]> {
+export const itemPatterns = perItem((item): Facet<PatternId[]> => {
   if (item.patterns) {
     return { value: PATTERNS.map((p) => p.id).filter((id) => item.patterns!.includes(id)), guessed: false };
   }
   const text = ownWords(item);
   return { value: PATTERNS.filter((p) => mentions(text, p.words)).map((p) => p.id).slice(0, MAX_PATTERNS), guessed: true };
-}
+});
 
-export function itemPlatform(item: Item): Facet<PlatformId | null> {
-  if (item.platform) return { value: item.platform as PlatformId, guessed: false };
+export const itemPlatform = perItem((item): Facet<PlatformId | null> => {
+  if (item.platform) {
+    return { value: PLATFORMS.find((p) => p.id === item.platform)?.id ?? null, guessed: false };
+  }
   if (item.type === 'note') return { value: null, guessed: true };
-  const found = PLATFORMS.filter((p) => mentions(ownWords(item), p.words));
+  const text = ownWords(item);
+  const found = PLATFORMS.filter((p) => mentions(text, p.words));
   if (found.length === 1) return { value: found[0].id, guessed: true };
   // An image saved on the phone is almost always a phone screenshot.
   const phoneShot = found.length === 0 && item.type === 'image' && item.source === 'android';
   return { value: phoneShot ? 'mobile' : null, guessed: true };
-}
+});
 
 export function itemColors(item: Item): ColorFamily[] {
   return COLOR_FAMILIES.filter((c) => item.colors?.includes(c));
@@ -113,6 +128,25 @@ export function parseSearch(raw: string): SearchQuery {
   return { terms: meaningful.length ? meaningful : all, tags };
 }
 
+/** The item's text as search reads it, with how much a match there is worth. */
+const searchFields = perItem((item): [text: string, value: number][] => {
+  const patterns = itemPatterns(item).value;
+  const platform = itemPlatform(item).value;
+  const labels = [
+    ...PATTERNS.filter((p) => patterns.includes(p.id)).map((p) => p.label),
+    ...PLATFORMS.filter((p) => p.id === platform).map((p) => p.label),
+    ...itemColors(item),
+  ].join(' ');
+  return [
+    [normalize(item.note ?? ''), 5],
+    [normalize(item.title), 4],
+    [normalize((item.tags ?? []).join(' ')), 4],
+    [normalize(labels), 3],
+    [normalize(item.url ?? ''), 2],
+    [normalize(item.description ?? ''), 2],
+  ];
+});
+
 /**
  * How well an item fits the words, or 0 for no match. One or two words must all appear.
  * Of a longer description half is enough, because people misremember details. More matching words always beat better places.
@@ -122,19 +156,7 @@ export function searchScore(item: Item, query: SearchQuery): number {
   if (!query.tags.every((tag) => itemTags.some((t) => t === tag || t.startsWith(tag)))) return 0;
   if (query.terms.length === 0) return 1;
 
-  const labels = [
-    ...PATTERNS.filter((p) => itemPatterns(item).value.includes(p.id)).map((p) => p.label),
-    ...PLATFORMS.filter((p) => p.id === itemPlatform(item).value).map((p) => p.label),
-    ...itemColors(item),
-  ].join(' ');
-  const fields: [string, number][] = [
-    [normalize(item.note ?? ''), 5],
-    [normalize(item.title), 4],
-    [normalize(itemTags.join(' ')), 4],
-    [normalize(labels), 3],
-    [normalize(item.url ?? ''), 2],
-    [normalize(item.description ?? ''), 2],
-  ];
+  const fields = searchFields(item);
 
   let matched = 0;
   let weight = 0;

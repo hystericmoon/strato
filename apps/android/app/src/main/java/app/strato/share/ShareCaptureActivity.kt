@@ -3,6 +3,7 @@ package app.strato.share
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Patterns
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import app.strato.R
 import app.strato.StratoApp
+import app.strato.data.local.MAX_TITLE_LENGTH
+import app.strato.data.local.capped
 import app.strato.data.prefs.AppSettings
 import app.strato.data.util.ClipboardInspector
 import app.strato.data.util.ClipboardPayload
@@ -47,7 +50,7 @@ import kotlinx.coroutines.launch
 class ShareCaptureActivity : ComponentActivity() {
 
     private var sharedTextState by mutableStateOf("")
-    private var sharedSubjectState by mutableStateOf<String?>(null)
+    private var titleState by mutableStateOf("")
     private var sharedImageState by mutableStateOf<Uri?>(null)
     private var noteState by mutableStateOf("")
 
@@ -102,6 +105,8 @@ class ShareCaptureActivity : ComponentActivity() {
                             },
                             imageUri = sharedImageState,
                             onClearImage = { sharedImageState = null },
+                            title = titleState,
+                            onTitleChange = { titleState = it },
                             collections = collections,
                             selectedCollectionId = selectedCollectionId,
                             onSelectCollection = { selectedCollectionId = it },
@@ -130,7 +135,7 @@ class ShareCaptureActivity : ComponentActivity() {
                                 scope.launch {
                                     val res = container.vaultRepository.enqueueCapture(
                                         rawTextOrUrl = sharedTextState,
-                                        title = sharedSubjectState,
+                                        title = titleState,
                                         imageUri = sharedImageState,
                                         collectionId = selectedCollectionId,
                                         tagsInput = tagsText,
@@ -166,13 +171,23 @@ class ShareCaptureActivity : ComponentActivity() {
     private fun applyIncomingIntent(intent: Intent?) {
         noteState = ""
         sharedTextState = extractSharedText(intent)
-        sharedSubjectState = intent?.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()
+        titleState = extractSharedTitle(intent, sharedTextState)
         sharedImageState = extractSharedImageUri(intent)
     }
 
     private fun extractSharedText(intent: Intent?): String {
         if (intent?.action != Intent.ACTION_SEND) return ""
         return intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+    }
+
+    /** A subject or title sent with the share prefills the Title field when it says something new. */
+    private fun extractSharedTitle(intent: Intent?, sharedText: String): String {
+        if (intent?.action != Intent.ACTION_SEND) return ""
+        return listOf(Intent.EXTRA_SUBJECT, Intent.EXTRA_TITLE)
+            .map { intent.getStringExtra(it)?.trim().orEmpty() }
+            .firstOrNull { it.isNotEmpty() && it != sharedText && !Patterns.WEB_URL.matcher(it).matches() }
+            ?.capped(MAX_TITLE_LENGTH)
+            .orEmpty()
     }
 
     private fun extractSharedImageUri(intent: Intent?): Uri? {

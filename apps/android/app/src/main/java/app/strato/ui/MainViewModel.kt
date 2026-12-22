@@ -159,7 +159,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (outcome.isSuccess) {
                 if (!silentIfNotSignedIn) {
                     val summary = buildString {
-                        append("Synced ${outcome.pulledCollectionsCount} collections, ${outcome.pulledItemsCount} items")
+                        append("Synced ${outcome.pulledCollectionsCount} collections, ${outcome.pulledItemsCount} references")
                         if (outcome.uploadedCount > 0) {
                             append(" (${outcome.uploadedCount} uploaded)")
                         }
@@ -174,6 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveCapture(
         textOrUrl: String,
+        title: String,
         imageUri: Uri?,
         collectionId: String?,
         tagsInput: String,
@@ -183,6 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val result = repository.enqueueCapture(
                 rawTextOrUrl = textOrUrl,
+                title = title,
                 imageUri = imageUri,
                 collectionId = collectionId,
                 tagsInput = tagsInput,
@@ -191,7 +193,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess {
                 _snackbarMessages.tryEmit(app.getString(R.string.save_sheet_saved))
             }.onFailure { err ->
-                _snackbarMessages.tryEmit(err.message ?: "Unable to save item")
+                _snackbarMessages.tryEmit(err.message ?: "Unable to save reference")
             }
             onComplete(result)
         }
@@ -213,7 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteItem(item: CaptureItemEntity) {
         viewModelScope.launch {
             repository.deleteItem(item).onSuccess {
-                _snackbarMessages.tryEmit("Deleted item")
+                _snackbarMessages.tryEmit("Reference deleted")
             }.onFailure { err ->
                 _snackbarMessages.tryEmit(err.message ?: "Delete failed")
             }
@@ -223,7 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun retryFailedQueue() {
         viewModelScope.launch {
             repository.retryFailedItems()
-            _snackbarMessages.tryEmit("Retrying queued items…")
+            _snackbarMessages.tryEmit("Retrying queued references…")
         }
     }
 
@@ -240,7 +242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val res = repository.signIn(email, password)
             _isAuthBusy.value = false
             res.onSuccess {
-                _snackbarMessages.tryEmit("Signed in to Supabase — syncing Vault…")
+                _snackbarMessages.tryEmit("Signed in to Supabase — syncing your Library…")
                 onSuccess()
                 syncNow(silentIfNotSignedIn = true)
             }.onFailure { err ->

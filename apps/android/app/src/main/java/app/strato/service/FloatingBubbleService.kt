@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -32,6 +33,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -44,10 +46,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,20 +62,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import app.strato.StratoApp
 import app.strato.MainActivity
 import app.strato.R
+import app.strato.StratoApp
 import app.strato.data.util.ClipboardInspector
 import app.strato.data.util.ClipboardPayload
 import app.strato.ui.components.CaptureCardContent
-import app.strato.ui.components.LiquidGlassSurface
 import app.strato.ui.theme.StratoTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,12 +84,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
- * Foreground Service hosting a draggable right-edge Material 3 bubble pill via WindowManager
- * (TYPE_APPLICATION_OVERLAY). Tapping expands an M3 elevated card (surfaceContainerHigh, 28dp)
- * with an explicit Paste button, image preview, a collection menu,
+ * Foreground Service hosting a draggable right-edge bubble pill via WindowManager
+* (TYPE_APPLICATION_OVERLAY). Tapping expands the shared save sheet with an explicit Paste button, image preview, a collection menu,
  * tag input, and optional Screenshot Auto-Prompt badge.
  */
 class FloatingBubbleService : Service() {
@@ -108,6 +105,7 @@ class FloatingBubbleService : Service() {
     private var draftTextOrUrl by mutableStateOf("")
     private var draftImageUri by mutableStateOf<Uri?>(null)
     private var draftCollectionId by mutableStateOf<String?>(null)
+    private var draftTitle by mutableStateOf("")
     private var draftTags by mutableStateOf("")
     private var draftNote by mutableStateOf("")
     private var isSaving by mutableStateOf(false)
@@ -325,6 +323,8 @@ class FloatingBubbleService : Service() {
                                     ) { /* consume taps inside card */ }
                             ) {
                                 CaptureCardContent(
+                                    title = draftTitle,
+                                    onTitleChange = { draftTitle = it },
                                     note = draftNote,
                                     onNoteChange = { draftNote = it },
                                     textOrUrl = draftTextOrUrl,
@@ -370,6 +370,7 @@ class FloatingBubbleService : Service() {
     private fun openCaptureCard(usePendingScreenshot: Boolean) {
         saveError = null
         draftTextOrUrl = ""
+        draftTitle = ""
         draftTags = ""
         draftNote = ""
         draftImageUri = null
@@ -442,6 +443,7 @@ class FloatingBubbleService : Service() {
         serviceScope.launch {
             val result = appContainer.vaultRepository.enqueueCapture(
                 rawTextOrUrl = draftTextOrUrl,
+                title = draftTitle,
                 imageUri = draftImageUri,
                 collectionId = draftCollectionId,
                 tagsInput = draftTags,
@@ -455,6 +457,7 @@ class FloatingBubbleService : Service() {
                     Toast.LENGTH_SHORT
                 ).show()
                 draftTextOrUrl = ""
+                draftTitle = ""
                 draftImageUri = null
                 draftTags = ""
                 draftNote = ""
@@ -539,7 +542,7 @@ class FloatingBubbleService : Service() {
 }
 
 @Composable
-private fun CollapsedEdgeBubble(
+internal fun CollapsedEdgeBubble(
     pendingSyncCount: Int,
     hasReadyScreenshot: Boolean,
     onTapBubble: () -> Unit,
@@ -547,22 +550,27 @@ private fun CollapsedEdgeBubble(
     onDragVertically: (Float) -> Unit,
     onDragEnd: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    // Over other apps the pill needs a strong edge and a shadow to stand out from any content.
+    val border = BorderStroke(1.dp, colors.outline)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(vertical = 4.dp)
+        // Room for the shadow inside the wrap-content overlay window.
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
     ) {
         AnimatedVisibility(
             visible = hasReadyScreenshot,
             enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 2 }),
             exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 2 })
         ) {
-            LiquidGlassSurface(
+            Surface(
                 onClick = onTapBubble,
-                shape = CircleShape,
-                tint = MaterialTheme.colorScheme.tertiaryContainer,
-                glassAlpha = 0.92f,
-                shadowElevation = 0.dp
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.surface,
+                contentColor = colors.onSurface,
+                border = border,
+                shadowElevation = 4.dp
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -570,24 +578,21 @@ private fun CollapsedEdgeBubble(
                     modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
+                        painter = painterResource(R.drawable.lucide_camera),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = "Screenshot ready",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        style = MaterialTheme.typography.labelMedium
                     )
                     IconButton(
                         onClick = onDismissScreenshotBadge,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            painter = painterResource(R.drawable.lucide_x),
                             contentDescription = "Dismiss screenshot badge",
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -595,12 +600,14 @@ private fun CollapsedEdgeBubble(
             }
         }
 
-        LiquidGlassSurface(
+        Surface(
             onClick = onTapBubble,
+            // Rounded on the free side only: it sits against the screen edge.
             shape = RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 4.dp, bottomEnd = 4.dp),
-            tint = MaterialTheme.colorScheme.primaryContainer,
-            glassAlpha = 0.92f,
-            shadowElevation = 0.dp,
+            color = colors.surface,
+            contentColor = colors.onSurface,
+            border = border,
+            shadowElevation = 4.dp,
             modifier = Modifier.pointerInput(Unit) {
                 detectDragGestures(
                     onDragEnd = { onDragEnd() },
@@ -617,22 +624,22 @@ private fun CollapsedEdgeBubble(
                 modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.BookmarkAdd,
+                    painter = painterResource(R.drawable.lucide_bookmark_plus),
                     contentDescription = "Save to Strato",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(24.dp)
                 )
                 if (pendingSyncCount > 0) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(18.dp)
+                        color = colors.tertiary,
+                        contentColor = colors.onTertiary,
+                        modifier = Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = pendingSyncCount.coerceAtMost(9).toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiary
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
                     }

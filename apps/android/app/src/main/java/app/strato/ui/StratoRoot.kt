@@ -5,36 +5,32 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.BubbleChart
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BubbleChart
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,10 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,30 +52,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.strato.R
 import app.strato.data.util.ClipboardInspector
 import app.strato.data.util.ClipboardPayload
-import app.strato.R
 import app.strato.ui.capture.CaptureHubScreen
 import app.strato.ui.components.CaptureCardContent
-import app.strato.ui.components.LiquidGlassBottomBar
-import app.strato.ui.components.LiquidGlassNavItem
+import app.strato.ui.components.StratoBottomBar
+import app.strato.ui.components.StratoNavIcon
+import app.strato.ui.components.StratoNavItem
 import app.strato.ui.components.UpdateAvailableDialog
-import app.strato.ui.components.liquidGlassBackdrop
 import app.strato.ui.settings.SettingsScreen
 import app.strato.ui.vault.VaultScreen
+
+/** Room under scrolling content so the last row can move clear of the Save button. */
+private val FAB_CLEARANCE = 88.dp
 
 object Routes {
     const val VAULT = "vault"
     const val CAPTURE = "capture"
     const val SETTINGS = "settings"
 }
-
-private data class NavDestinationItem(
-    val route: String,
-    val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
-)
 
 @Composable
 fun StratoRoot(viewModel: MainViewModel) {
@@ -111,17 +102,14 @@ fun StratoRoot(viewModel: MainViewModel) {
         }
     }
 
-    val destinations = remember {
-        listOf(
-            NavDestinationItem(Routes.VAULT, "Vault", Icons.Rounded.Bookmark, Icons.Outlined.BookmarkBorder),
-            NavDestinationItem(Routes.CAPTURE, "Save", Icons.Rounded.BubbleChart, Icons.Outlined.BubbleChart),
-            NavDestinationItem(Routes.SETTINGS, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
-        )
-    }
+    val destinations = listOf(
+        StratoNavItem(Routes.VAULT, "Library", R.drawable.lucide_layers),
+        StratoNavItem(Routes.CAPTURE, "Save", R.drawable.lucide_bookmark_plus, badgeCount = pendingCount),
+        StratoNavItem(Routes.SETTINGS, "Settings", R.drawable.lucide_settings)
+    )
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Routes.VAULT
-    val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
 
     fun navigateTo(route: String) {
         navController.navigate(route) {
@@ -136,78 +124,60 @@ fun StratoRoot(viewModel: MainViewModel) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .liquidGlassBackdrop()
+            .background(MaterialTheme.colorScheme.background)
     ) {
         val useNavigationRail = maxWidth >= 680.dp
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
                 if (currentRoute != Routes.SETTINGS) {
                     ExtendedFloatingActionButton(
                         onClick = { showQuickCaptureDialog = true },
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        icon = { Icon(painterResource(R.drawable.lucide_plus), contentDescription = null) },
                         text = { Text(stringResource(R.string.save_sheet_save)) },
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier.testTag("main_quick_capture_fab")
                     )
                 }
             },
             bottomBar = {
                 if (!useNavigationRail) {
-                    LiquidGlassBottomBar(
-                        items = destinations.map { dest ->
-                            LiquidGlassNavItem(
-                                route = dest.route,
-                                label = dest.label,
-                                testTag = "nav_item_${dest.route}",
-                                icon = { selected ->
-                                    DestinationIcon(
-                                        dest = dest,
-                                        selected = selected,
-                                        badgeCount = if (dest.route == Routes.CAPTURE) pendingCount else 0
-                                    )
-                                }
-                            )
-                        },
-                        selectedIndex = selectedIndex,
-                        onSelect = { index -> navigateTo(destinations[index].route) }
-                    )
+                    StratoBottomBar(items = destinations, selectedRoute = currentRoute, onSelect = ::navigateTo)
                 }
             }
         ) { innerPadding ->
-            val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
-            val bottomDockClearance = innerPadding.calculateBottomPadding()
-
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        start = innerPadding.calculateLeftPadding(layoutDirection),
-                        top = innerPadding.calculateTopPadding(),
-                        end = innerPadding.calculateRightPadding(layoutDirection)
-                    )
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 if (useNavigationRail) {
-                    NavigationRail(containerColor = Color.Transparent) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         destinations.forEach { dest ->
-                            val selected = currentRoute == dest.route
                             NavigationRailItem(
-                                selected = selected,
+                                selected = currentRoute == dest.route,
                                 onClick = { navigateTo(dest.route) },
-                                icon = {
-                                    DestinationIcon(
-                                        dest = dest,
-                                        selected = selected,
-                                        badgeCount = if (dest.route == Routes.CAPTURE) pendingCount else 0
-                                    )
-                                },
+                                icon = { StratoNavIcon(dest) },
                                 label = { Text(dest.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
                                 modifier = Modifier.testTag("nav_rail_${dest.route}")
                             )
                         }
                     }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
                 Box(
@@ -230,7 +200,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 filterState = filterState,
                                 isRefreshing = isRefreshing,
                                 isBubbleRunning = isBubbleRunning,
-                                bottomContentPadding = bottomDockClearance + 80.dp,
+                                bottomContentPadding = FAB_CLEARANCE,
                                 onRefresh = { viewModel.syncNow() },
                                 onQueryChange = viewModel::updateSearchQuery,
                                 onSelectCollection = viewModel::selectCollectionFilter,
@@ -251,7 +221,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 queueItems = queueItems,
                                 isBubbleRunning = isBubbleRunning,
                                 isRefreshing = isRefreshing,
-                                bottomContentPadding = bottomDockClearance + 80.dp,
+                                bottomContentPadding = FAB_CLEARANCE,
                                 onToggleBubble = viewModel::setBubbleEnabled,
                                 onToggleScreenshotPrompt = viewModel::setScreenshotAutoPrompt,
                                 onSyncNow = { viewModel.syncNow() },
@@ -266,7 +236,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                                 settings = settings,
                                 isAuthBusy = isAuthBusy,
                                 updateState = updateState,
-                                bottomContentPadding = bottomDockClearance + 20.dp,
+                                bottomContentPadding = 16.dp,
                                 onSignIn = viewModel::signIn,
                                 onRefreshToken = viewModel::refreshSession,
                                 onSignOut = viewModel::signOut,
@@ -284,6 +254,7 @@ fun StratoRoot(viewModel: MainViewModel) {
 
     if (showQuickCaptureDialog) {
         var textOrUrl by remember { mutableStateOf("") }
+        var title by remember { mutableStateOf("") }
         var imageUri by remember { mutableStateOf<Uri?>(null) }
         var selectedCollectionId by remember { mutableStateOf(filterState.selectedCollectionId) }
         var tagsText by remember { mutableStateOf("") }
@@ -325,6 +296,8 @@ fun StratoRoot(viewModel: MainViewModel) {
                     },
                     imageUri = imageUri,
                     onClearImage = { imageUri = null },
+                    title = title,
+                    onTitleChange = { title = it },
                     collections = collections,
                     selectedCollectionId = selectedCollectionId,
                     onSelectCollection = { selectedCollectionId = it },
@@ -357,6 +330,7 @@ fun StratoRoot(viewModel: MainViewModel) {
                         errorMessage = null
                         viewModel.saveCapture(
                             textOrUrl = textOrUrl,
+                            title = title,
                             imageUri = imageUri,
                             collectionId = selectedCollectionId,
                             tagsInput = tagsText,
@@ -385,27 +359,5 @@ fun StratoRoot(viewModel: MainViewModel) {
             onOpenInBrowser = { viewModel.openExternalUrl(info.releasePageUrl) },
             onDismiss = viewModel::dismissUpdateDialog
         )
-    }
-}
-
-@Composable
-private fun DestinationIcon(
-    dest: NavDestinationItem,
-    selected: Boolean,
-    badgeCount: Int
-) {
-    val icon = if (selected) dest.selectedIcon else dest.unselectedIcon
-    if (badgeCount > 0) {
-        BadgedBox(
-            badge = {
-                Badge {
-                    Text(badgeCount.coerceAtMost(99).toString())
-                }
-            }
-        ) {
-            Icon(imageVector = icon, contentDescription = dest.label)
-        }
-    } else {
-        Icon(imageVector = icon, contentDescription = dest.label)
     }
 }

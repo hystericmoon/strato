@@ -29,7 +29,7 @@ class StratoSaveSheetUiTest {
         compose.setContent {
             StratoTheme {
                 CaptureCardContent(
-                    textOrUrl = content, onTextOrUrlChange = {}, imageUri = null, onClearImage = {},
+                    textOrUrl = content, onTextOrUrlChange = {}, imageUri = null, onClearImage = {}, title = "", onTitleChange = {},
                     collections = emptyList(), selectedCollectionId = null, onSelectCollection = {},
                     tagsText = "", onTagsTextChange = {}, note = note, onNoteChange = {},
                     isSaving = false, errorMessage = null, onPasteClick = {}, onSaveClick = {}, onDismiss = {}

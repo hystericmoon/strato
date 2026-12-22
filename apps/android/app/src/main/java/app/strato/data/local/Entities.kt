@@ -25,13 +25,17 @@ const val MAX_TAGS = 50
 
 const val MAX_NOTE_LENGTH = 2000
 
-/** items.note: trimmed, blank is null, at most [MAX_NOTE_LENGTH] without splitting a surrogate pair. */
-fun normalizeNote(input: String?): String? {
-    val trimmed = input?.trim().orEmpty()
-    val capped = trimmed.take(MAX_NOTE_LENGTH)
-    val safe = if (capped.lastOrNull()?.isHighSurrogate() == true) capped.dropLast(1) else capped
-    return safe.ifEmpty { null }
+const val MAX_TITLE_LENGTH = 500
+
+/** At most [max] chars without splitting a surrogate pair. */
+fun String.capped(max: Int): String {
+    val head = take(max)
+    return if (head.length < length && head.lastOrNull()?.isHighSurrogate() == true) head.dropLast(1) else head
 }
+
+/** items.note: trimmed, blank is null, at most [MAX_NOTE_LENGTH]. */
+fun normalizeNote(input: String?): String? =
+    input?.trim().orEmpty().capped(MAX_NOTE_LENGTH).ifEmpty { null }
 
 /**
  * Normalizes user tag input: split on commas only (spaces are allowed inside a tag), trim,

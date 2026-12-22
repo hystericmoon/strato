@@ -19,10 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -60,12 +57,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import app.strato.R
 import app.strato.data.local.CollectionEntity
 import app.strato.data.local.MAX_NOTE_LENGTH
+import app.strato.data.local.MAX_TITLE_LENGTH
+import app.strato.data.local.capped
 import app.strato.data.local.parseTags
 import app.strato.data.util.ClipboardInspector
+import coil.compose.AsyncImage
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +73,8 @@ fun CaptureCardContent(
     onTextOrUrlChange: (String) -> Unit,
     imageUri: Uri?,
     onClearImage: () -> Unit,
+    title: String,
+    onTitleChange: (String) -> Unit,
     collections: List<CollectionEntity>,
     selectedCollectionId: String?,
     onSelectCollection: (String?) -> Unit,
@@ -91,6 +92,9 @@ fun CaptureCardContent(
 ) {
     val isPlainTextNote = remember(textOrUrl, imageUri) {
         imageUri == null && textOrUrl.isNotBlank() && ClipboardInspector.extractFirstUrl(textOrUrl) == null
+    }
+    val isLink = remember(textOrUrl, imageUri) {
+        imageUri == null && ClipboardInspector.extractFirstUrl(textOrUrl) != null
     }
     // A note already typed stays visible, so nothing is ever saved from a hidden field.
     val showNote = !isPlainTextNote || note.isNotBlank()
@@ -130,7 +134,7 @@ fun CaptureCardContent(
                     modifier = Modifier.testTag("capture_close_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        painter = painterResource(R.drawable.lucide_x),
                         contentDescription = stringResource(R.string.save_sheet_close),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -164,7 +168,7 @@ fun CaptureCardContent(
                             .testTag("capture_clear_image_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            painter = painterResource(R.drawable.lucide_x),
                             contentDescription = stringResource(R.string.save_sheet_remove_image),
                             modifier = Modifier.size(20.dp)
                         )
@@ -192,7 +196,7 @@ fun CaptureCardContent(
                         onClick = onPasteClick,
                         modifier = Modifier.testTag("capture_paste_button")
                     ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.lucide_clipboard_paste), contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(stringResource(R.string.save_sheet_paste))
                     }
@@ -201,7 +205,7 @@ fun CaptureCardContent(
                             onClick = onPickPhotoClick,
                             modifier = Modifier.testTag("capture_pick_photo_button")
                         ) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(painterResource(R.drawable.lucide_image), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.save_sheet_photo))
                         }
@@ -216,6 +220,24 @@ fun CaptureCardContent(
                     }
                 }
             }
+
+            OutlinedTextField(
+                value = title,
+                onValueChange = { onTitleChange(it.capped(MAX_TITLE_LENGTH)) },
+                label = { Text(stringResource(R.string.save_sheet_title)) },
+                supportingText = if (isLink && title.isEmpty()) {
+                    { Text(stringResource(R.string.save_sheet_title_auto_hint)) }
+                } else null,
+                shape = fieldShape,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Next
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("capture_title_input")
+            )
 
             if (showNote) {
                 OutlinedTextField(
@@ -253,7 +275,9 @@ fun CaptureCardContent(
                 )
                 ExposedDropdownMenu(
                     expanded = collectionMenuOpen,
-                    onDismissRequest = { collectionMenuOpen = false }
+                    onDismissRequest = { collectionMenuOpen = false },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     DropdownMenuItem(
                         text = { Text(inbox) },
@@ -295,9 +319,10 @@ fun CaptureCardContent(
                         AssistChip(
                             onClick = { onTagsTextChange(parsedTags.filterNot { it == tag }.joinToString(", ")) },
                             label = { Text("#$tag") },
+                            border = stratoAssistChipBorder(),
                             trailingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    painter = painterResource(R.drawable.lucide_x),
                                     contentDescription = removeLabel,
                                     modifier = Modifier.size(14.dp)
                                 )

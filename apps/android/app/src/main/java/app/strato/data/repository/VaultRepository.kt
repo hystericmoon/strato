@@ -7,6 +7,8 @@ import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CaptureType
 import app.strato.data.local.CollectionDao
 import app.strato.data.local.CollectionEntity
+import app.strato.data.local.MAX_TITLE_LENGTH
+import app.strato.data.local.capped
 import app.strato.data.local.SOURCE_ANDROID
 import app.strato.data.local.SyncStatus
 import app.strato.data.local.normalizeNote
@@ -199,7 +201,7 @@ class VaultRepository(
         if (item.remoteId != null) {
             val settings = settingsDataStore.currentSettings()
             if (!settings.isSignedIn) {
-                throw IllegalStateException("Sign in to delete synced items.")
+                throw IllegalStateException("Sign in to delete synced references.")
             }
             supabaseClient.softDeleteItem(item.remoteId, IsoTime.format(System.currentTimeMillis()))
         }
@@ -292,21 +294,24 @@ class VaultRepository(
             current = current.copy(mediaPath = upload.mediaPath)
         }
 
-        if (current.type == CaptureType.LINK && current.titleIsAuto && !current.url.isNullOrBlank()) {
+        // A link the user titled is still scraped for its preview; the typed title is kept.
+        if (current.type == CaptureType.LINK && !current.url.isNullOrBlank() &&
+            (current.titleIsAuto || current.imageUrl == null)
+        ) {
             // Best effort: scrape() returning null (offline function, blocked site) is not an error.
             val scraped = supabaseClient.scrapeLink(current.url!!)
             if (scraped != null) {
-                val title = scraped.title?.trim()?.takeIf { it.isNotEmpty() }?.take(500)
+                val title = titleAfterScrape(current, scraped.title)
                 val description = current.description ?: scraped.description?.trim()?.takeIf { it.isNotEmpty() }
                 val image = scraped.imageUrl?.takeIf { it.startsWith("https://") }
                 captureItemDao.updateScraped(
                     localId = current.localId,
-                    title = title ?: current.title,
+                    title = title,
                     description = description,
                     imageUrl = image ?: current.imageUrl
                 )
                 current = current.copy(
-                    title = title ?: current.title,
+                    title = title,
                     description = description,
                     imageUrl = image ?: current.imageUrl
                 )
@@ -473,6 +478,11 @@ class VaultRepository(
         private const val TABLE_COLLECTIONS = "collections"
         private const val TABLE_ITEMS = "items"
         private const val PAGE_SIZE = SupabaseClient.SYNC_PAGE_SIZE
+
+        /** A page title only ever replaces an automatic one, never one the user typed. */
+        fun titleAfterScrape(item: CaptureItemEntity, scrapedTitle: String?): String? =
+            scrapedTitle?.trim()?.takeIf { item.titleIsAuto && it.isNotEmpty() }?.capped(MAX_TITLE_LENGTH)
+                ?: item.title
 
         /** 4xx except 408/429 and local-file problems are permanent; network errors and 5xx are not. */
         fun isRetryable(e: Exception): Boolean = when (e) {

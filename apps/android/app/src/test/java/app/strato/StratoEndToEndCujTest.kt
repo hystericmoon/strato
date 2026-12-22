@@ -30,7 +30,7 @@ class StratoEndToEndCujTest {
 
         // 1. Verify Strato launches cleanly with zero mock data
         composeTestRule.onNodeWithText("Strato").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Your Strato vault is ready").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nothing saved here yet").assertIsDisplayed()
 
         // 2. Open Quick Capture dialog via FAB and save a link + tags offline
         composeTestRule.onNodeWithTag("main_quick_capture_fab").performClick()
@@ -55,7 +55,7 @@ class StratoEndToEndCujTest {
         // 3. Verify Search filters live items accurately
         composeTestRule.onNodeWithTag("vault_search_input").performTextInput("nonexistent-xyz")
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("No matching items").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No matching references").assertIsDisplayed()
 
         // 4. Navigate to Capture & Sync Queue tab and verify pending item is queued in Room
         composeTestRule.onNodeWithTag("nav_item_capture").performClick()

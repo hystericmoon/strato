@@ -18,7 +18,11 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-class AppContainer(application: Application, sessionStore: SecureSessionStore) {
+class AppContainer(
+    application: Application,
+    sessionStore: SecureSessionStore,
+    updateClient: (OkHttpClient) -> OkHttpClient = { it }
+) {
     // All DTOs use compile-time @JsonClass(generateAdapter = true) KSP codegen (zero reflection overhead).
     val moshi: Moshi = Moshi.Builder().build()
 
@@ -38,7 +42,7 @@ class AppContainer(application: Application, sessionStore: SecureSessionStore) {
     val database: StratoDatabase = StratoDatabase.getInstance(application)
     val imageProcessor: ImageProcessor = ImageProcessor(application)
     val supabaseClient: SupabaseClient = SupabaseClient(settingsDataStore, moshi, baseOkHttpClient)
-    val appUpdateManager: AppUpdateManager = AppUpdateManager(application, moshi, baseOkHttpClient)
+    val appUpdateManager: AppUpdateManager = AppUpdateManager(application, moshi, updateClient(baseOkHttpClient))
 
     val vaultRepository: VaultRepository = VaultRepository(
         context = application,
@@ -57,11 +61,14 @@ open class StratoApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this, createSessionStore())
+        container = AppContainer(this, createSessionStore(), ::createUpdateClient)
     }
 
     /** Overridable so Robolectric tests can avoid the Android Keystore. */
     protected open fun createSessionStore(): SecureSessionStore = SecureSessionStore.create(this)
+
+    /** Overridable so tests never reach the real update server. */
+    protected open fun createUpdateClient(base: OkHttpClient): OkHttpClient = base
 
     override fun newImageLoader(): ImageLoader {
         // Media comes from signed URLs (the token is in the URL), so Coil needs no auth headers.

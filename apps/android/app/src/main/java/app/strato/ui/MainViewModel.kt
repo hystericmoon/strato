@@ -11,9 +11,8 @@ import app.strato.StratoApp
 import app.strato.data.local.CaptureItemEntity
 import app.strato.data.local.CollectionEntity
 import app.strato.data.prefs.AppSettings
-import app.strato.data.remote.AppUpdateInfo
-import app.strato.data.remote.UpdateCheckResult
 import app.strato.service.FloatingBubbleService
+import app.strato.ui.update.UpdateController
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,21 +29,12 @@ data class VaultFilterState(
     val selectedType: String? = null
 )
 
-data class UpdateDialogState(
-    val updateInfo: AppUpdateInfo? = null,
-    val downloadProgress: Float? = null,
-    val downloadError: String? = null,
-    val isChecking: Boolean = false,
-    val lastCheckStatus: String? = null
-)
-
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as StratoApp
     private val container = app.container
     private val repository = container.vaultRepository
     private val settingsDataStore = container.settingsDataStore
-    private val updateManager = container.appUpdateManager
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -105,8 +95,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isAuthBusy = MutableStateFlow(false)
     val isAuthBusy: StateFlow<Boolean> = _isAuthBusy.asStateFlow()
 
-    private val _updateState = MutableStateFlow(UpdateDialogState())
-    val updateState: StateFlow<UpdateDialogState> = _updateState.asStateFlow()
+    val updates = UpdateController(
+        manager = container.appUpdateManager,
+        store = settingsDataStore,
+        moshi = container.moshi,
+        scope = viewModelScope,
+        startActivity = application::startActivity
+    )
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessages = _snackbarMessages.asSharedFlow()
@@ -124,9 +119,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (current.isSignedIn) {
                 syncNow(silentIfNotSignedIn = true)
-            }
-            if (current.checkUpdatesOnLaunch && current.githubReleaseEndpoint.isNotBlank()) {
-                checkForUpdates(silentIfUpToDate = true)
             }
         }
     }
@@ -312,99 +304,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveUpdatePreferences(endpoint: String, checkOnLaunch: Boolean) {
-        viewModelScope.launch {
-            settingsDataStore.saveUpdateSettings(endpoint, checkOnLaunch)
-            _snackbarMessages.tryEmit("Update preferences saved")
-        }
-    }
-
-    fun checkForUpdates(
-        overrideEndpoint: String? = null,
-        silentIfUpToDate: Boolean = false
-    ) {
-        viewModelScope.launch {
-            val endpoint = overrideEndpoint?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: settingsDataStore.currentSettings().githubReleaseEndpoint
-
-            if (endpoint.isBlank()) {
-                if (!silentIfUpToDate) {
-                    _snackbarMessages.tryEmit("Configure a GitHub Releases repo or endpoint first.")
-                }
-                return@launch
-            }
-
-            _updateState.value = _updateState.value.copy(
-                isChecking = true,
-                downloadError = null
-            )
-
-            when (val result = updateManager.checkForUpdates(endpoint)) {
-                is UpdateCheckResult.UpdateAvailable -> {
-                    _updateState.value = UpdateDialogState(
-                        updateInfo = result.info,
-                        isChecking = false,
-                        lastCheckStatus = "Update ${result.info.tagName} available"
-                    )
-                }
-                is UpdateCheckResult.UpToDate -> {
-                    _updateState.value = _updateState.value.copy(
-                        isChecking = false,
-                        lastCheckStatus = "Up to date (${result.currentVersion})"
-                    )
-                    if (!silentIfUpToDate) {
-                        _snackbarMessages.tryEmit("Strato is up to date (${result.latestTag})")
-                    }
-                }
-                is UpdateCheckResult.Error -> {
-                    _updateState.value = _updateState.value.copy(
-                        isChecking = false,
-                        lastCheckStatus = result.message
-                    )
-                    if (!silentIfUpToDate) {
-                        _snackbarMessages.tryEmit(result.message)
-                    }
-                }
-            }
-        }
-    }
-
-    fun downloadAndInstallUpdate() {
-        val info = _updateState.value.updateInfo ?: return
-        if (info.apkDownloadUrl == null) return
-
-        if (!updateManager.canInstallPackages()) {
-            _updateState.value = _updateState.value.copy(
-                downloadError = "Allow \"Install unknown apps\" for Strato, then tap Download & Install again."
-            )
-            runCatching { app.startActivity(updateManager.buildUnknownSourcesSettingsIntent()) }
-            return
-        }
-
-        viewModelScope.launch {
-            _updateState.value = _updateState.value.copy(
-                downloadProgress = 0.02f,
-                downloadError = null
-            )
-            try {
-                val apkFile = updateManager.downloadVerifiedApk(
-                    info = info,
-                    onProgress = { progress ->
-                        _updateState.value = _updateState.value.copy(downloadProgress = progress)
-                    }
-                )
-                updateManager.launchApkInstaller(apkFile)
-                dismissUpdateDialog()
-            } catch (e: Exception) {
-                _updateState.value = _updateState.value.copy(
-                    downloadProgress = null,
-                    downloadError = e.message ?: "APK download failed"
-                )
-            }
-        }
-    }
-
     fun openExternalUrl(rawUrl: String) {
         val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return
         val scheme = uri.scheme?.lowercase()
@@ -420,11 +319,4 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun dismissUpdateDialog() {
-        _updateState.value = _updateState.value.copy(
-            updateInfo = null,
-            downloadProgress = null,
-            downloadError = null
-        )
-    }
 }

@@ -9,42 +9,65 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import app.strato.BuildConfig
+import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
+@JsonClass(generateAdapter = true)
 data class AppUpdateInfo(
-    val tagName: String,
-    val releaseName: String,
-    val releaseNotes: String,
-    val remoteVersionCode: Int,
-    val apkDownloadUrl: String?,
-    val apkFilename: String?,
-    /** Download URL of the `<apk-name>.sha256` release asset, if the release has one. */
-    val sha256AssetUrl: String? = null,
-    /** SHA-256 from a `sha256: <hex>` line in the release notes, if present. */
-    val sha256FromNotes: String? = null,
-    val releasePageUrl: String
+    val versionCode: Int,
+    val versionName: String,
+    /** "What's new" bullets as plain text. */
+    val notes: List<String>,
+    val apkUrl: String,
+    val apkName: String,
+    /** Download URL of the `<apk-name>.sha256` release asset. */
+    val sha256Url: String
 )
 
 sealed class UpdateCheckResult {
-    data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
-    data class UpToDate(val currentVersion: String, val latestTag: String) : UpdateCheckResult()
-    data class Error(val message: String) : UpdateCheckResult()
+    data class Available(val info: AppUpdateInfo) : UpdateCheckResult()
+    data object UpToDate : UpdateCheckResult()
+
+    /** [serverAnswered] is false when the request never got a response (offline). */
+    data class Failed(val serverAnswered: Boolean) : UpdateCheckResult()
 }
+
+enum class UpdateFailure {
+    NO_CONNECTION,
+    INTERRUPTED,
+    DAMAGED,
+    WRONG_SIGNATURE,
+    NO_SPACE,
+    DOWNLOAD,
+    INSTALLER
+}
+
+class UpdateException(val failure: UpdateFailure, cause: Throwable? = null) :
+    IOException(failure.name, cause)
 
 class AppUpdateManager(
     private val context: Context,
     moshi: Moshi,
-    baseClient: OkHttpClient? = null
+    baseClient: OkHttpClient? = null,
+    val installedVersionCode: Int = BuildConfig.VERSION_CODE,
+    private val freeBytes: (File) -> Long = { it.usableSpace }
 ) {
     private val client = (baseClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -62,235 +85,214 @@ class AppUpdateManager(
         "github-releases.githubusercontent.com"
     )
 
-    fun normalizeReleaseEndpoint(rawInput: String): String? {
-        val trimmed = rawInput.trim().trimEnd('/')
-        if (trimmed.isBlank()) return null
+    private val updatesDir: File get() = File(context.cacheDir, "updates")
 
-        val candidate = when {
-            !trimmed.contains("://") && Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(trimmed) ->
-                "https://api.github.com/repos/$trimmed/releases/latest"
-            trimmed.startsWith("https://github.com/") -> {
-                val parsed = trimmed.toHttpUrlOrNull() ?: return null
-                val segments = parsed.pathSegments.filter { it.isNotBlank() }
-                if (segments.size >= 2) {
-                    val owner = segments[0]
-                    val repo = segments[1].removeSuffix(".git")
-                    "https://api.github.com/repos/$owner/$repo/releases/latest"
-                } else return null
-            }
-            trimmed.startsWith("https://") -> trimmed
-            else -> return null
-        }
-
-        val httpUrl = candidate.toHttpUrlOrNull() ?: return null
-        if (httpUrl.scheme != "https") return null
-        if (httpUrl.host != "api.github.com") return null
-        return httpUrl.toString()
-    }
-
-    suspend fun checkForUpdates(rawEndpoint: String): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val endpoint = normalizeReleaseEndpoint(rawEndpoint)
-            ?: return@withContext UpdateCheckResult.Error(
-                "Enter a valid GitHub repo (owner/repo) or https://api.github.com/repos/.../releases/latest URL."
-            )
-
+    suspend fun checkForUpdates(): UpdateCheckResult = withContext(Dispatchers.IO) {
+        var answered = false
         try {
-            val request = Request.Builder()
-                .url(endpoint)
-                .addHeader("Accept", "application/vnd.github+json")
-                .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
-                .get()
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                val bodyStr = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return@withContext UpdateCheckResult.Error(
-                        "GitHub Releases returned HTTP ${response.code}."
-                    )
-                }
-                val dto = releaseAdapter.fromJson(bodyStr)
-                    ?: return@withContext UpdateCheckResult.Error("Unable to parse GitHub release response.")
-
-                val apkAsset = dto.assets.firstOrNull { asset ->
-                    asset.name.endsWith(".apk", ignoreCase = true) &&
-                        isTrustedDownloadUrl(asset.browserDownloadUrl)
-                }
-
-                val shaAsset = apkAsset?.let { apk ->
-                    dto.assets.firstOrNull { asset ->
-                        asset.name.equals("${apk.name}.sha256", ignoreCase = true) &&
-                            isTrustedDownloadUrl(asset.browserDownloadUrl)
-                    }
-                }
-
-                val remoteVersionCode = parseVersionCode(
-                    tagName = dto.tagName,
-                    body = dto.body,
-                    apkName = apkAsset?.name
-                )
-                val isNewer = remoteVersionCode > BuildConfig.VERSION_CODE ||
-                    isSemverNewer(dto.tagName, BuildConfig.VERSION_NAME)
-
-                if (isNewer) {
-                    UpdateCheckResult.UpdateAvailable(
-                        AppUpdateInfo(
-                            tagName = dto.tagName,
-                            releaseName = dto.name?.takeIf { it.isNotBlank() } ?: dto.tagName,
-                            releaseNotes = dto.body?.takeIf { it.isNotBlank() }
-                                ?: "A newer release of Strato is ready to install.",
-                            remoteVersionCode = maxOf(remoteVersionCode, BuildConfig.VERSION_CODE + 1),
-                            apkDownloadUrl = apkAsset?.browserDownloadUrl,
-                            apkFilename = apkAsset?.name,
-                            sha256AssetUrl = shaAsset?.browserDownloadUrl,
-                            sha256FromNotes = parseSha256FromNotes(dto.body),
-                            releasePageUrl = dto.htmlUrl
-                        )
-                    )
-                } else {
-                    clearDownloadedUpdates()
-                    UpdateCheckResult.UpToDate(
-                        currentVersion = "${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
-                        latestTag = dto.tagName
-                    )
-                }
+            client.newCall(request(LATEST_RELEASE_URL, "application/vnd.github+json")).executeCancellable { response ->
+                answered = true
+                if (!response.isSuccessful) return@executeCancellable UpdateCheckResult.Failed(true)
+                val dto = response.body?.let { releaseAdapter.fromJson(it.source()) }
+                    ?: return@executeCancellable UpdateCheckResult.Failed(true)
+                parseRelease(dto)
+                    ?.takeIf { it.versionCode > installedVersionCode }
+                    ?.let { UpdateCheckResult.Available(it) }
+                    ?: UpdateCheckResult.UpToDate
             }
         } catch (e: Exception) {
-            UpdateCheckResult.Error(e.message ?: "Unable to check for updates.")
+            ensureActive()
+            UpdateCheckResult.Failed(answered)
         }
+    }
+
+    /** Null unless this is a complete Android release: tag, versionCode, APK and checksum. */
+    fun parseRelease(release: GitHubReleaseDto): AppUpdateInfo? {
+        if (release.draft || release.prerelease) return null
+        val tagCode = androidTag.matchEntire(release.tagName)?.groupValues?.get(1)?.toIntOrNull()
+            ?: return null
+        val versionCode = versionCodeLine.findAll(release.body.orEmpty()).lastOrNull()
+            ?.groupValues?.get(1)?.toIntOrNull()
+        if (versionCode != tagCode) return null
+
+        val (apk, versionName) = release.assets.firstNotNullOfOrNull { asset ->
+            apkAssetName.matchEntire(asset.name)
+                ?.takeIf { isTrustedDownloadUrl(asset.browserDownloadUrl) }
+                ?.let { asset to it.groupValues[1] }
+        } ?: return null
+        val checksum = release.assets.firstOrNull {
+            it.name == "${apk.name}.sha256" && isTrustedDownloadUrl(it.browserDownloadUrl)
+        } ?: return null
+
+        return AppUpdateInfo(
+            versionCode = versionCode,
+            versionName = versionName,
+            notes = plainNotes(release.body),
+            apkUrl = apk.browserDownloadUrl,
+            apkName = apk.name,
+            sha256Url = checksum.browserDownloadUrl
+        )
     }
 
     /**
-     * Downloads the release APK and refuses to hand it back unless
-     *  1. a SHA-256 was published for it (asset `<apk-name>.sha256` or a `sha256: <hex>` line in
-     *     the release notes) and the download matches, and
+     * Downloads the update and refuses to hand it back unless
+     *  1. it matches the published `<apk-name>.sha256`, and
      *  2. it is the same package, signed by the same certificate(s) as the installed app.
-     * The file is deleted on any failure. Throws [IOException] with a user-readable message.
+     * Nothing is left on disk on failure or cancellation. Throws [UpdateException].
      */
     suspend fun downloadVerifiedApk(
         info: AppUpdateInfo,
-        onProgress: (Float) -> Unit
+        onProgress: (percent: Int?) -> Unit = {},
+        onVerifying: () -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
-        val downloadUrl = info.apkDownloadUrl ?: throw IOException("This release has no APK to install.")
-        val expectedSha = resolveExpectedSha256(info)
-            ?: throw IOException(
-                "Update refused: the release publishes no SHA-256 for the APK. " +
-                    "Add a ${info.apkFilename ?: "<apk-name>.apk"}.sha256 asset or a \"sha256: <hex>\" line to the release notes."
-            )
-        val apk = downloadApk(
-            downloadUrl = downloadUrl,
-            filename = info.apkFilename ?: "strato-${info.tagName}.apk",
-            expectedSha256 = expectedSha,
-            onProgress = onProgress
-        )
-        try {
-            verifySigningCertificate(apk)
-        } catch (e: Exception) {
-            apk.delete()
-            throw e
+        if (!isTrustedDownloadUrl(info.apkUrl) || !isTrustedDownloadUrl(info.sha256Url)) {
+            throw UpdateException(UpdateFailure.DOWNLOAD)
         }
-        apk
-    }
-
-    private fun resolveExpectedSha256(info: AppUpdateInfo): String? {
-        info.sha256FromNotes?.let { return it }
-        val assetUrl = info.sha256AssetUrl ?: return null
-        if (!isTrustedDownloadUrl(assetUrl)) return null
-        val request = Request.Builder()
-            .url(assetUrl)
-            .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            // Checksum files are tiny; cap what we read.
-            val text = response.body?.source()?.let { src ->
-                src.request(4096)
-                src.buffer.readUtf8(minOf(src.buffer.size, 4096L))
-            }.orEmpty()
-            return parseSha256Token(text)
-        }
-    }
-
-    private fun downloadApk(
-        downloadUrl: String,
-        filename: String,
-        expectedSha256: String,
-        onProgress: (Float) -> Unit
-    ): File {
-        if (!isTrustedDownloadUrl(downloadUrl)) {
-            throw IOException("Blocked untrusted APK download host.")
-        }
-
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        clearDownloadedUpdates()
-        val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dir = updatesDir.apply { mkdirs() }
+        clearDownloads()
+        val safeName = info.apkName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
-        val targetFile = File(updatesDir, safeName)
+        val apk = File(dir, safeName)
+        val part = File(dir, "$safeName.part")
 
         // Path confinement check
-        val canonicalBase = updatesDir.canonicalPath + File.separator
-        if (!targetFile.canonicalPath.startsWith(canonicalBase)) {
-            throw IOException("Invalid APK target path.")
+        if (!apk.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
+            throw UpdateException(UpdateFailure.DOWNLOAD)
         }
 
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .addHeader("User-Agent", "Strato-Android/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
+        var verified = false
+        try {
+            val expected = fetchChecksum(info.sha256Url)
+            val actual = download(info.apkUrl, part, onProgress)
+            onVerifying()
+            if (!actual.equals(expected, ignoreCase = true) || !part.renameTo(apk)) {
+                throw UpdateException(UpdateFailure.DAMAGED)
+            }
+            verifySigningCertificate(apk)
+            ensureActive()
+            verified = true
+            apk
+        } catch (e: Exception) {
+            // A cancelled call surfaces as an IOException; report it as the cancellation it is.
+            ensureActive()
+            throw e as? UpdateException ?: UpdateException(UpdateFailure.DOWNLOAD, e)
+        } finally {
+            part.delete()
+            if (!verified) apk.delete()
+        }
+    }
 
+    private fun request(url: String, accept: String? = null): Request = Request.Builder()
+        .url(url)
+        .header("User-Agent", USER_AGENT)
+        .apply { if (accept != null) header("Accept", accept) }
+        .get()
+        .build()
+
+    /** Runs the blocking call so that cancelling the coroutine also aborts the transfer. */
+    private suspend fun <T> Call.executeCancellable(block: (Response) -> T): T = coroutineScope {
+        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                cancel()
+            }
+        }
+        try {
+            execute().use(block)
+        } finally {
+            canceller.cancel()
+        }
+    }
+
+    private suspend fun fetchChecksum(url: String): String {
+        var answered = false
+        try {
+            return client.newCall(request(url)).executeCancellable { response ->
+                answered = true
+                if (!response.isSuccessful) throw UpdateException(UpdateFailure.DOWNLOAD)
+                // Checksum files are tiny; cap what we read.
+                val source = response.body?.source() ?: throw UpdateException(UpdateFailure.DOWNLOAD)
+                source.request(4096)
+                parseSha256Token(source.buffer.readUtf8(minOf(source.buffer.size, 4096L)))
+                    ?: throw UpdateException(UpdateFailure.DAMAGED)
+            }
+        } catch (e: UpdateException) {
+            throw e
+        } catch (e: IOException) {
+            throw UpdateException(
+                if (answered) UpdateFailure.INTERRUPTED else UpdateFailure.NO_CONNECTION, e
+            )
+        }
+    }
+
+    /** Writes [url] to [target] and returns the SHA-256 of what was received. */
+    private suspend fun download(url: String, target: File, onProgress: (Int?) -> Unit): String {
+        var answered = false
         val digest = MessageDigest.getInstance("SHA-256")
         try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("APK download failed with HTTP ${response.code}.")
+            client.newCall(request(url)).executeCancellable { response ->
+                answered = true
+                if (!response.isSuccessful) throw UpdateException(UpdateFailure.DOWNLOAD)
+                val body = response.body ?: throw UpdateException(UpdateFailure.DOWNLOAD)
+                val total = body.contentLength()
+                if (total > 0L && total > freeBytes(updatesDir)) {
+                    throw UpdateException(UpdateFailure.NO_SPACE)
                 }
-                val body = response.body ?: throw IOException("Empty APK response body.")
-                val totalBytes = body.contentLength()
 
+                var received = 0L
+                var lastPercent: Int? = null
+                onProgress(if (total > 0L) 0 else null)
                 body.byteStream().use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        val buffer = ByteArray(8192)
-                        var downloaded = 0L
+                    writingToDisk { FileOutputStream(target) }.use { output ->
+                        val buffer = ByteArray(16 * 1024)
                         while (true) {
                             val read = input.read(buffer)
                             if (read == -1) break
-                            output.write(buffer, 0, read)
+                            writingToDisk { output.write(buffer, 0, read) }
                             digest.update(buffer, 0, read)
-                            downloaded += read
-                            if (totalBytes > 0L) {
-                                onProgress((downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                            received += read
+                            if (total > 0L) {
+                                val percent = (received * 100 / total).toInt().coerceIn(0, 100)
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    onProgress(percent)
+                                }
                             }
                         }
-                        output.flush()
+                        writingToDisk { output.flush() }
                     }
                 }
+                if (total > 0L && received < total) throw UpdateException(UpdateFailure.INTERRUPTED)
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (!actual.equals(expectedSha256, ignoreCase = true)) {
-                throw IOException("Update refused: the downloaded APK does not match its published SHA-256.")
-            }
-        } catch (e: Exception) {
-            targetFile.delete()
+        } catch (e: UpdateException) {
             throw e
+        } catch (e: IOException) {
+            throw UpdateException(
+                if (answered) UpdateFailure.INTERRUPTED else UpdateFailure.NO_CONNECTION, e
+            )
         }
-        onProgress(1f)
-        return targetFile
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private inline fun <T> writingToDisk(block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        val full = e.message.orEmpty().contains("ENOSPC") || freeBytes(updatesDir) < MIN_FREE_BYTES
+        throw UpdateException(if (full) UpdateFailure.NO_SPACE else UpdateFailure.DOWNLOAD, e)
     }
 
     /** Throws unless [apk] is this app's package signed by exactly the installed signing certificates. */
     private fun verifySigningCertificate(apk: File) {
         val pm = context.packageManager
         val candidate = readArchiveSigners(pm, apk.absolutePath)
-            ?: throw IOException("Update refused: could not read the APK's signing certificate.")
-        if (candidate.packageName != context.packageName) {
-            throw IOException("Update refused: the APK is for a different app (${candidate.packageName}).")
-        }
+            ?: throw UpdateException(UpdateFailure.DAMAGED)
         val installed = readInstalledSigners(pm)
-            ?: throw IOException("Update refused: could not read the installed app's signing certificate.")
-        if (!signersMatch(installed.signers, candidate.signers)) {
-            throw IOException("Update refused: the APK is signed with a different key than the installed app.")
+        if (candidate.packageName != context.packageName ||
+            installed == null ||
+            !signersMatch(installed.signers, candidate.signers)
+        ) {
+            throw UpdateException(UpdateFailure.WRONG_SIGNATURE)
         }
     }
 
@@ -298,8 +300,9 @@ class AppUpdateManager(
 
     @Suppress("DEPRECATION")
     private fun readArchiveSigners(pm: PackageManager, path: String): SignerInfo? {
+        // Android 9 and 10 only read an archive's certificates when GET_SIGNATURES is also set.
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         } else {
             PackageManager.GET_SIGNATURES
         }
@@ -362,6 +365,27 @@ class AppUpdateManager(
         context.startActivity(installIntent)
     }
 
+    /** Removes partial downloads and APKs that are no newer than the installed app. */
+    fun deleteStaleDownloads() {
+        updatesDir.listFiles()?.forEach { file ->
+            @Suppress("DEPRECATION")
+            val isNewer = file.name.endsWith(".apk") && runCatching {
+                val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info?.longVersionCode
+                } else {
+                    info?.versionCode?.toLong()
+                }
+                code != null && code > installedVersionCode
+            }.getOrDefault(false)
+            if (!isNewer) file.delete()
+        }
+    }
+
+    private fun clearDownloads() {
+        updatesDir.listFiles()?.forEach { if (it.isFile) it.delete() }
+    }
+
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -374,66 +398,52 @@ class AppUpdateManager(
         }
     }
 
-    private fun parseVersionCode(tagName: String, body: String?, apkName: String?): Int {
-        // 1. Explicit versionCode in release notes (e.g. "versionCode: 4" or "version_code=4")
-        body?.let { text ->
-            Regex("""version[_\s-]?code\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
-                .find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
-        }
-        // 2. Explicit -vc4 or _vc4 suffix in APK filename
-        apkName?.let { name ->
-            Regex("""(?:vc|code)[_-]?(\d+)""", RegexOption.IGNORE_CASE)
-                .find(name)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
-        }
-        // 3. Explicit build metadata in tag (e.g. v1.2.0+4)
-        Regex("""\+(\d+)$""").find(tagName)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let {
-            return it
-        }
-        // 4. Pure integer tag (e.g. "2" or "v2")
-        Regex("""^v?(\d+)$""", RegexOption.IGNORE_CASE)
-            .find(tagName.trim())?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
-
-        return BuildConfig.VERSION_CODE
-    }
-
-    private fun isSemverNewer(remoteTag: String, currentVersionName: String): Boolean {
-        val remoteParts = remoteTag.trim().removePrefix("v").removePrefix("V")
-            .substringBefore("-").substringBefore("+")
-            .split(".").mapNotNull { it.toIntOrNull() }
-        val localParts = currentVersionName.trim().removePrefix("v").removePrefix("V")
-            .substringBefore("-").substringBefore("+")
-            .split(".").mapNotNull { it.toIntOrNull() }
-
-        if (remoteParts.isEmpty() || localParts.isEmpty()) return false
-        val maxLen = maxOf(remoteParts.size, localParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val l = localParts.getOrElse(i) { 0 }
-            if (r != l) return r > l
-        }
-        return false
-    }
-
-    private fun clearDownloadedUpdates() {
-        runCatching {
-            val updatesDir = File(context.cacheDir, "updates")
-            updatesDir.listFiles()?.forEach { file ->
-                if (file.isFile) file.delete()
-            }
-        }
-    }
-
     companion object {
+        const val REPO = "hystericmoon/strato"
+        const val LATEST_RELEASE_URL = "https://api.github.com/repos/$REPO/releases/latest"
+        private const val USER_AGENT = "Strato-Android"
+        private const val MIN_FREE_BYTES = 1024L * 1024L
+        private const val MAX_NOTES = 20
+        private const val MAX_NOTE_CHARS = 200
+
+        private val androidTag = Regex("""android-v(\d{1,9})""")
+        private val apkAssetName = Regex("""strato-([0-9A-Za-z][0-9A-Za-z._+-]{0,31})\.apk""")
+        private val versionCodeLine = Regex("""(?m)^\s*versionCode:\s*(\d{1,9})\s*$""")
+        private val bulletLine = Regex("""^\s*[-*+•]\s+(.*)$""")
         private val sha256Token = Regex("""\b([0-9a-fA-F]{64})\b""")
-        private val sha256NotesLine = Regex("""(?im)^\W*sha-?256\W*[:=]\s*([0-9a-f]{64})\b""")
 
         /** First 64-hex token of a `sha256sum`-style file ("<hex>  name"), lowercased. */
         fun parseSha256Token(text: String): String? =
             sha256Token.find(text)?.groupValues?.get(1)?.lowercase()
 
-        /** `sha256: <hex>` (or `SHA-256 = <hex>`) on its own line in the release notes. */
-        fun parseSha256FromNotes(body: String?): String? =
-            body?.let { sha256NotesLine.find(it)?.groupValues?.get(1)?.lowercase() }
+        /** The body's markdown bullets as bounded plain text; everything else is dropped. */
+        fun plainNotes(body: String?): List<String> = body.orEmpty().lineSequence()
+            .mapNotNull { bulletLine.find(it)?.groupValues?.get(1) }
+            .map(::stripMarkdown)
+            .filter { it.isNotEmpty() }
+            .take(MAX_NOTES)
+            .map { note ->
+                if (note.length <= MAX_NOTE_CHARS) {
+                    note
+                } else {
+                    var cut = note.take(MAX_NOTE_CHARS - 1)
+                    if (cut.last().isHighSurrogate()) cut = cut.dropLast(1)
+                    cut.trimEnd() + "…"
+                }
+            }
+            .toList()
+
+        private fun stripMarkdown(line: String): String = line.take(2000)
+            .replace(Regex("""<!--.*?-->|</?[A-Za-z][^<>]*>"""), "")
+            .replace(Regex("""!?\[([^\[\]]*)]\([^()]*(?:\([^()]*\)[^()]*)*\)"""), "$1")
+            .replace(Regex("""\*\*|__(?=\S)|(?<=\S)__|~~|`"""), "")
+            .replace(Regex("""(?<![\w*])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])"""), "$1")
+            .replace(Regex("""(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)"""), "$1")
+            .replace(Regex("""^\s*(#{1,6}|>|\[[ xX]])\s+"""), "")
+            // Control and bidirectional-override characters have no place in a version note.
+            .replace(Regex("""[\p{Cc}\u202A-\u202E\u2066-\u2069]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
 
         /** Same package must carry exactly the same signing certificate set; empty never matches. */
         fun signersMatch(installed: Set<String>, candidate: Set<String>): Boolean =

@@ -15,7 +15,6 @@ import app.strato.data.local.CollectionEntity
 import app.strato.data.local.SyncStatus
 import app.strato.data.prefs.SecureSessionStore
 import app.strato.data.prefs.SettingsDataStore
-import app.strato.data.remote.AppUpdateManager
 import app.strato.data.remote.SupabaseApiException
 import app.strato.data.remote.SupabaseClient
 import app.strato.data.util.ClipboardInspector
@@ -179,33 +178,6 @@ class StratoRobolectricTest {
 
         prepared.localFile.delete()
         sourceFile.delete()
-    }
-
-    @Test
-    fun `AppUpdateManager normalizes GitHub endpoints and rejects untrusted hosts`() {
-        val manager = AppUpdateManager(context, moshi)
-
-        assertEquals(
-            "https://api.github.com/repos/acme/strato/releases/latest",
-            manager.normalizeReleaseEndpoint("acme/strato")
-        )
-        assertEquals(
-            "https://api.github.com/repos/acme/strato/releases/latest",
-            manager.normalizeReleaseEndpoint("https://github.com/acme/strato")
-        )
-        assertEquals(
-            "https://api.github.com/repos/acme/strato/releases/latest",
-            manager.normalizeReleaseEndpoint("https://github.com/acme/strato/releases/latest")
-        )
-        assertEquals(
-            "https://api.github.com/repos/acme/strato/releases/latest",
-            manager.normalizeReleaseEndpoint("https://api.github.com/repos/acme/strato/releases/latest")
-        )
-
-        // Untrusted / insecure URLs must be rejected
-        assertNull(manager.normalizeReleaseEndpoint("http://api.github.com/repos/acme/strato/releases/latest"))
-        assertNull(manager.normalizeReleaseEndpoint("https://evil.example.com/repos/acme/strato/releases/latest"))
-        assertNull(manager.normalizeReleaseEndpoint("javascript:alert(1)"))
     }
 
     @Test

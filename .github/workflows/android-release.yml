@@ -78,6 +78,15 @@ jobs:
             exit 0
           fi
 
+          # Just https:// and a host, so an address pasted twice stops here and not on the phone.
+          for name in SUPABASE_URL WEB_APP_URL; do
+            value=$(printf '%s' "${!name}" | tr -d '[:space:]')
+            if [[ ! $value =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; then
+              echo "::error::Variable $name must be one address like https://example.com. Check it wasn't pasted twice."
+              exit 1
+            fi
+          done
+
           code=$((RUN_NUMBER + 1))
           {
             echo "ready=true"
@@ -119,10 +128,6 @@ jobs:
             # The value ends up inside a Java string in BuildConfig.
             if [[ -z $value || $value =~ [[:space:]\"\'\\] ]]; then
               echo "::error::Variable $name is blank or contains spaces, quotes or backslashes."
-              exit 1
-            fi
-            if [[ $name == *_URL && $value != https://* ]]; then
-              echo "::error::Variable $name must start with https://"
               exit 1
             fi
             printf '%s=%s\n' "$name" "$value" >> apps/android/.env

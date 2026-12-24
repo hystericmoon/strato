@@ -1,12 +1,12 @@
 # Strato: progress
 
-_Last saved: 2026-12-22_
+_Last saved: 2026-12-24_
 
 ## Where we are
 
 The web app is live at https://stratosave.vercel.app. Everything built so far is merged and no feature PR is open.
 
-**The latest Android release is [Strato 1.0.6](https://github.com/hystericmoon/strato/releases/tag/android-v6)** (`android-v6`). The published APK was downloaded and checked: checksum, signing key, and the right Supabase and web addresses.
+**The latest Android release is [Strato 1.0.7](https://github.com/hystericmoon/strato/releases/tag/android-v7)** (`android-v7`). The published APK was downloaded and checked: checksum, signing key, and the right Supabase and web addresses.
 
 **1.0.3 cannot sign in.** The user hit "Unable to resolve host" on the phone: the GitHub variable `SUPABASE_URL` held the address twice. The user corrected it, and every release from 1.0.4 has the right address. So 1.0.3 does install and open on the phone; **not confirmed yet: updating from inside the app, and signing in on 1.0.4 or later.**
 
@@ -15,6 +15,7 @@ What each release added:
 - 1.0.4: the right address (#24 also makes the release workflow reject a doubled one), and "Try again" waits for the failed download (#22).
 - 1.0.5: a failed sign-in is explained inside the sign-in card, no longer as a raw error in a snackbar (#25).
 - 1.0.6: the Sign In button grows with large text instead of clipping its label (#26).
+- 1.0.7: tapping Save on the edge tab no longer crashes the app (#28). The user reported it from the phone; it happened every time. **Not confirmed on the phone yet.** Cause: the save sheet's Collection menu needs a back press owner, which the overlay window did not have.
 
 The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
@@ -53,15 +54,15 @@ None.
 
 ## Next steps
 
-1. **User, on the phone:** in Settings, check for updates and install 1.0.6 over the current version. Don't uninstall: unsynced saves would be lost. This is the first real test of the updater. If it offers nothing, install [strato-1.0.6.apk](https://github.com/hystericmoon/strato/releases/download/android-v6/strato-1.0.6.apk) by hand.
-2. **User:** sign in (airplane mode first shows the new error), turn the edge tab on, then try: library with images, sharing a link to Strato, Find, edge tab. If something crashes, suspect the minified build (`apps/android/app/proguard-rules.pro`).
+1. **User, on the phone:** in Settings, check for updates and install 1.0.7 over the current version. Don't uninstall: unsynced saves would be lost. This is the first real test of the updater. If it offers nothing, install [strato-1.0.7.apk](https://github.com/hystericmoon/strato/releases/download/android-v7/strato-1.0.7.apk) by hand.
+2. **User:** sign in (airplane mode first shows the new error), turn the edge tab on, then try: library with images, sharing a link to Strato, Find. On the edge tab: tap it, tap Save, save a link and find it in the Library; then open the Collection menu and swipe back (the menu closes first, the sheet second). If something crashes, suspect the minified build (`apps/android/app/proguard-rules.pro`).
 3. **User:** try "Forgot password?" with a real email and set a new password.
 4. **User:** save `https://linear.app` while signed in on the live site. Colours should show Black. This is still the first real run of colour reading.
 5. Then direction B (project board) and C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
 
 ### Next prompt
 
-> continue session. Strato 1.0.6 is on my phone and I can sign in. Start direction B, the project board.
+> continue session. Strato 1.0.7 is on my phone, I can sign in and the edge tab saves. Start direction B, the project board.
 
 ## Decisions log
 
@@ -84,6 +85,8 @@ None.
 - Extension Find is a Chrome side panel, not part of the popup.
 - Pattern and platform guesses are never stored until the user saves them; platform `none` means "neither", null means "not said".
 
+- The edge tab's sheet runs in a service overlay with no Activity. `OverlayLifecycleOwner` supplies what Compose expects from one (lifecycle, view models, saved state, back presses). Test anything new in the sheet through `StratoEdgeTabSaveTest`, because it can work in the app and still crash there.
+
 ## Environment notes (cloud sessions)
 
 - Android SDK: `/opt/android-sdk` exists only in a container where it was installed. `dl.google.com` is allowed on the Default environment, so install it again with sdkmanager. Maven Central rate-limits; use the mirror `https://maven-central.storage-download.googleapis.com/maven2` through a Gradle init script.
@@ -91,5 +94,6 @@ None.
 - Android CI has no `apps/android/.env`. Move it aside before running the unit tests, or a test that depends on it passes here and fails there.
 - Test APKs built here are signed with this container's `debug.keystore` (gitignored), so they won't install over a published release. For the phone, publish a release instead.
 - A release takes about 6 to 8 minutes. Re-run a failed one with `gh api -X POST repos/hystericmoon/strato/actions/runs/<id>/rerun-failed-jobs`; the version number stays the same. It can fail when Gradle can't download a plugin (1.0.5 did); one re-run fixed that. The Actions secrets and variables API is blocked here.
+- Robolectric: `compose.waitUntil` alone doesn't run the paused main thread; call `waitForIdle()` inside it. The Room database outlives a test, so delete what a test saves.
 - Robolectric doesn't measure real text widths, so clipping tests can check height only (`didOverflowHeight`).
 - The GitHub API is blocked for other repositories. Read public tags with `git ls-remote`.

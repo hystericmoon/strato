@@ -105,6 +105,26 @@ const items = [
   mkItem(8, { type: 'image', title: 'Pasted screenshot', media_path: `${USER.id}/shot.png` }),
 ];
 
+// Project ids are UUIDs because the board is addressed as ?project=<uuid>.
+const projects = [
+  { id: '10000000-0000-4000-8000-000000000001', name: 'Billing redesign', question: 'How might we make changing a plan feel safe?' },
+  { id: '10000000-0000-4000-8000-000000000002', name: 'Empty study', question: null },
+].map((p, i) => ({ ...p, user_id: USER.id, created_at: iso(10), updated_at: iso(10), deleted_at: null, rev: 200 + i }));
+const projectItems = [
+  ['i1', 'steal'], ['i5', 'steal'], ['i2', 'learn'], ['i6', 'learn'], ['i3', 'avoid'],
+].map(([item_id, verdict], i) => ({
+  id: `20000000-0000-4000-8000-00000000000${i + 1}`,
+  user_id: USER.id,
+  project_id: projects[0].id,
+  item_id,
+  verdict,
+  position: i + 1,
+  created_at: iso(9),
+  updated_at: iso(9),
+  deleted_at: null,
+  rev: 300 + i,
+}));
+
 function jwt() {
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   return `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, exp: 4102444800, role: 'authenticated' })}.sig`;
@@ -145,6 +165,8 @@ async function installRoutes(context, { authFails = false } = {}) {
     const url = req.url();
     if (url.includes('/collections')) return json(route, collections);
     if (url.includes('/items')) return json(route, items);
+    if (url.includes('/project_items')) return json(route, projectItems);
+    if (url.includes('/projects')) return json(route, projects);
     return json(route, []);
   });
   await context.route('**/storage/v1/**', (route) => {
@@ -418,6 +440,44 @@ const openWithKeyboard = async (page, locator) => {
 
 const openCapture = (page) => openWithKeyboard(page, page.getByRole('button', { name: 'Save', exact: true }));
 
+const openDrawerOnMobile = async (page, vp) => {
+  if (vp.width < 1024) {
+    await page.getByRole('button', { name: /open navigation menu/i }).click();
+    await page.waitForTimeout(250);
+  }
+};
+
+const openBoard = async (page, vp, name = 'Billing redesign') => {
+  await openDrawerOnMobile(page, vp);
+  await page.getByRole('navigation', { name: 'Projects' }).getByRole('button', { name, exact: true }).click();
+  await page.getByRole('heading', { level: 1, name }).waitFor();
+  await page.waitForTimeout(250);
+};
+
+const selectTwo = async (page) => {
+  for (const title of ['Board-formed concrete courtyard', 'Swiss grid monograph']) {
+    await page.getByRole('checkbox', { name: `Select ${title} to compare` }).check();
+  }
+};
+
+/** A dialog opened from the board: audited once open, then again with the keyboard. */
+const boardDialog = (name, button, prepare) => ({
+  dialog: {
+    name,
+    trigger: async (page, vp) => {
+      await openBoard(page, vp);
+      await prepare?.(page);
+      return openWithKeyboard(page, page.getByRole('main').getByRole('button', { name: button }));
+    },
+  },
+  setup: async (page, vp) => {
+    await openBoard(page, vp);
+    await prepare?.(page);
+    await page.getByRole('main').getByRole('button', { name: button }).click();
+    await page.getByRole('dialog', { name }).waitFor();
+  },
+});
+
 /** Each: name, auth?, listMode?, setup(page, vp), dialog?: {trigger(page), name} */
 const STATES = [
   { name: 'auth-signin', auth: true, setup: async () => {} },
@@ -598,6 +658,42 @@ const STATES = [
       await page.waitForSelector('dialog[open], [role=dialog]');
     },
   },
+  { name: 'board', setup: (page, vp) => openBoard(page, vp) },
+  { name: 'board-empty', setup: (page, vp) => openBoard(page, vp, 'Empty study') },
+  {
+    name: 'board-card-menu',
+    setup: async (page, vp) => {
+      await openBoard(page, vp);
+      await page.getByRole('button', { name: 'Move or remove Board-formed concrete courtyard' }).click();
+      await page.getByRole('menu').waitFor();
+    },
+  },
+  {
+    name: 'board-search-no-match',
+    setup: async (page, vp) => {
+      await openBoard(page, vp);
+      await page.getByRole('searchbox').fill('zzzz-no-match');
+      await page.getByRole('heading', { name: 'No matching references on this board' }).waitFor();
+    },
+  },
+  {
+    name: 'project-dialog',
+    dialog: {
+      name: 'New project',
+      trigger: async (page, vp) => {
+        await openDrawerOnMobile(page, vp);
+        return openWithKeyboard(page, page.getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'New project' }));
+      },
+    },
+    setup: async (page, vp) => {
+      await openDrawerOnMobile(page, vp);
+      await page.getByRole('navigation', { name: 'Projects' }).getByRole('button', { name: 'New project' }).click();
+      await page.getByRole('dialog', { name: 'New project' }).waitFor();
+    },
+  },
+  { name: 'add-references', ...boardDialog('Add references to Billing redesign', 'Add references') },
+  { name: 'compare', ...boardDialog('Compare references', 'Compare 2 selected', selectTwo) },
+  { name: 'present', ...boardDialog('Present Billing redesign', 'Present') },
   {
     name: 'snackbar',
     snackbar: true,
@@ -702,13 +798,13 @@ async function auditState(browser, state, theme, vp) {
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
     const walkable = !state.snackbar;
     if (walkable) await tabWalk(page, label, { max: state.auth ? 25 : 70 });
-  } else if (state.name === 'capture-link' || state.name === 'item-detail' || state.name === 'collection-dialog') {
+  } else if (state.dialog) {
     // dialog states get a dedicated open/trap/close cycle below
   } else {
     await tabWalk(page, label, { max: 40, expectInDialog: true });
   }
 
-  if (SHOT_DIR && theme && vp.name && (state.name === 'grid' || state.name.startsWith('auth-')) && !state.dialog) {
+  if (SHOT_DIR && theme && vp.name && (state.name === 'grid' || state.name.startsWith('auth-') || state.name.startsWith('board') || ['add-references', 'compare', 'present'].includes(state.name))) {
     await page.screenshot({ path: join(SHOT_DIR, `${state.name}-${theme}-${vp.name}.png`) });
   }
   if (consoleErrors.length) notes.push({ state: label, kind: 'page-errors', detail: consoleErrors.join(' | ') });
@@ -907,6 +1003,22 @@ try {
   }
 
   if (!ONLY) await interactionChecks(browser);
+
+  // The board at the narrowest widths.
+  if (!ONLY) {
+    for (const vp of [{ width: 320, height: 568 }, { width: 640, height: 400 }]) {
+      const ctx = await browser.newContext({ viewport: vp });
+      await installRoutes(ctx);
+      const page = await ctx.newPage();
+      await page.addInitScript(PAGE_HELPERS);
+      await page.addInitScript(signedInInit, { theme: 'light', session });
+      await page.goto(`${BASE}/?project=${projects[0].id}`);
+      await page.waitForSelector('[data-testid=board-card]');
+      const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      if (r.sw > r.cw + 1) fail(`board | reflow ${vp.width}x${vp.height}`, 'reflow (1.4.10)', `scrollWidth ${r.sw} > ${r.cw}`);
+      await ctx.close();
+    }
+  }
 
   // Reduced motion + reflow (signed-in grid and auth screen).
   for (const [name, init, mkArg] of [

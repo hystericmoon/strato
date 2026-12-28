@@ -37,3 +37,8 @@ export type UpdateItemInput = Pick<
   ItemUpdate,
   'collection_id' | 'url' | 'title' | 'description' | 'note' | 'image_url' | 'tags' | 'is_favorite' | 'patterns' | 'platform'
 >;
+
+export interface CreateProjectInput {
+  name: string;
+  question: string | null;
+}

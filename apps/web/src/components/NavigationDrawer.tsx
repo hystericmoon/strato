@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  SquareKanban,
   Sun,
   Trash2,
   X,
@@ -19,6 +20,7 @@ import {
 import {
   SAVE_COPY,
   type CollectionNode,
+  type Project,
   type QuickCounts,
   type QuickFilter,
   type TagStat,
@@ -37,6 +39,17 @@ interface NavigationDrawerProps {
   selectedCollectionId: string | null;
   selectedTags: string[];
   quickCounts: QuickCounts;
+  /** Sorted by name. */
+  projects: Project[];
+  projectCounts: Map<string, number>;
+  selectedProjectId: string | null;
+  projectsLoading: boolean;
+  projectsError: boolean;
+  onSelectProject: (projectId: string) => void;
+  onOpenNewProject: () => void;
+  onDeleteProject: (projectId: string) => void;
+  onRetryProjects: () => void;
+  onClearTags: () => void;
   collectionTree: CollectionNode[];
   tagStats: TagStat[];
   user: AppUser;
@@ -59,6 +72,16 @@ export function NavigationDrawer({
   selectedCollectionId,
   selectedTags,
   quickCounts,
+  projects,
+  projectCounts,
+  selectedProjectId,
+  projectsLoading,
+  projectsError,
+  onSelectProject,
+  onOpenNewProject,
+  onDeleteProject,
+  onRetryProjects,
+  onClearTags,
   collectionTree,
   tagStats,
   user,
@@ -303,6 +326,98 @@ export function NavigationDrawer({
           })}
         </nav>
 
+        {!isRail && (
+          <nav aria-labelledby={`${idPrefix}-projects-title`} className="space-y-1.5">
+            <div className="px-2.5 flex items-center justify-between gap-2">
+              <p
+                id={`${idPrefix}-projects-title`}
+                className="text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Projects
+              </p>
+              <button
+                type="button"
+                id={`${idPrefix}-new-project`}
+                onClick={onOpenNewProject}
+                aria-label="New project"
+                className="min-h-[44px] sm:min-h-[28px] px-2.5 sm:px-2 rounded-md text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] inline-flex items-center gap-1 ui-transition whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>New</span>
+              </button>
+            </div>
+
+            {projectsError ? (
+              <div className="px-2.5 flex items-center justify-between gap-2">
+                <p role="alert" className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                  Projects couldn't load.
+                </p>
+                <button
+                  type="button"
+                  onClick={onRetryProjects}
+                  className="min-h-[44px] sm:min-h-[28px] px-2 rounded-md text-xs font-medium text-[var(--accent)] hover:underline"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : projects.length === 0 ? (
+              <p className="px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                {projectsLoading
+                  ? 'Loading projects...'
+                  : 'No projects yet. Start one to sort references for a piece of work.'}
+              </p>
+            ) : (
+              <ul role="list" className="space-y-0.5">
+                {projects.map((project) => {
+                  const active = selectedProjectId === project.id;
+                  return (
+                    <li
+                      key={project.id}
+                      className={`group flex items-center rounded-lg pl-2.5 pr-1.5 border ui-transition ${
+                        active
+                          ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)] border-[var(--border-subtle)] font-semibold'
+                          : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectProject(project.id);
+                          onCloseMobile();
+                        }}
+                        aria-current={active ? 'page' : undefined}
+                        className="flex-1 min-w-0 min-h-[44px] sm:min-h-[36px] flex items-center gap-2.5 text-left"
+                      >
+                        <SquareKanban className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="text-sm truncate">{project.name}</span>
+                      </button>
+                      <span
+                        className={`font-mono-code text-xs tabular-nums px-1.5 shrink-0 ${
+                          active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {projectCounts.get(project.id) ?? 0}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // This row goes away: keep focus in the section.
+                          document.getElementById(`${idPrefix}-new-project`)?.focus();
+                          onDeleteProject(project.id);
+                        }}
+                        aria-label={`Delete project ${project.name}`}
+                        className="flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100 w-11 h-11 sm:w-6 sm:h-6 rounded-md items-center justify-center text-[var(--text-muted)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger-text)] ui-transition shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </nav>
+        )}
+
         {!isRail ? (
           <nav aria-labelledby={`${idPrefix}-collections-title`} className="space-y-1.5">
             <div className="px-2.5 flex items-center justify-between gap-2">
@@ -333,7 +448,15 @@ export function NavigationDrawer({
             )}
           </nav>
         ) : (
-          <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col items-center">
+          <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-col items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onOpenNewProject}
+              aria-label="New project"
+              className="w-10 h-10 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center justify-center hover:bg-[var(--bg-subtle)] ui-transition"
+            >
+              <SquareKanban className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => onOpenNewCollection(null)}
@@ -360,7 +483,7 @@ export function NavigationDrawer({
               {selectedTags.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => selectedTags.forEach((t) => onToggleTag(t))}
+                  onClick={onClearTags}
                   className="min-h-6 px-1 text-xs font-medium text-[var(--accent)] hover:underline"
                 >
                   Clear ({selectedTags.length})

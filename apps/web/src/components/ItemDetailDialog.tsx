@@ -6,8 +6,12 @@ import {
   parseTagsInput,
   ITEM_NOTE_MAX_LENGTH,
   SAVE_COPY,
+  VERDICTS,
   type Collection,
   type Item,
+  type Project,
+  type ProjectItem,
+  type VerdictId,
 } from '@strato/shared';
 import type { UpdateItemInput } from '../types/ui';
 import { useMountedRef } from '../hooks/useMountedRef';
@@ -22,6 +26,11 @@ interface ItemDetailDialogProps {
   onClose: () => void;
   onUpdate: (itemId: string, patch: UpdateItemInput) => Promise<void>;
   onDelete: (itemId: string) => Promise<void>;
+  /** With no projects there is nothing to show. */
+  projects?: Project[];
+  links?: ProjectItem[];
+  /** Null takes the reference off that board. */
+  onSetVerdict?: (projectId: string, itemId: string, verdict: VerdictId | null) => Promise<void>;
 }
 
 export function ItemDetailDialog({
@@ -31,6 +40,9 @@ export function ItemDetailDialog({
   onClose,
   onUpdate,
   onDelete,
+  projects = [],
+  links = [],
+  onSetVerdict,
 }: ItemDetailDialogProps) {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -39,6 +51,8 @@ export function ItemDetailDialog({
   const [tagsText, setTagsText] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
   const [findDraft, setFindDraft] = useState<FindDraft>({ patterns: [], platform: null });
+  /** Only the projects the user changed; the rest follow the board. */
+  const [verdictEdits, setVerdictEdits] = useState<Record<string, VerdictId | ''>>({});
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -56,6 +70,7 @@ export function ItemDetailDialog({
     setTagsText((item.tags ?? []).join(', '));
     setIsFavorite(item.is_favorite);
     setFindDraft(initialFindDraft(item));
+    setVerdictEdits({});
     setSaving(false);
     setDeleting(false);
     setErrorMessage(null);
@@ -68,7 +83,14 @@ export function ItemDetailDialog({
   const domain = getDomain(item.url);
   // An untouched suggestion is not an edit.
   const findChanged = findDraftChanges(item, findDraft);
+  const verdictOf = (projectId: string): VerdictId | '' =>
+    (links.find((l) => l.project_id === projectId && l.item_id === item.id && !l.deleted_at)
+      ?.verdict as VerdictId | undefined) ?? '';
+  const verdictChanges = Object.entries(verdictEdits).filter(
+    ([projectId, verdict]) => verdict !== verdictOf(projectId)
+  );
   const dirty =
+    verdictChanges.length > 0 ||
     title !== item.title ||
     note !== (item.note ?? '') ||
     description !== (item.description ?? '') ||
@@ -100,6 +122,9 @@ export function ItemDetailDialog({
         is_favorite: isFavorite,
         ...findPatch(item, findDraft),
       });
+      for (const [projectId, verdict] of verdictChanges) {
+        await onSetVerdict?.(projectId, item.id, verdict || null);
+      }
       if (mounted.current) onClose();
     } catch (err) {
       setErrorMessage(
@@ -257,6 +282,42 @@ export function ItemDetailDialog({
                   ))}
                 </select>
               </div>
+
+              {projects.length > 0 && onSetVerdict && (
+                <fieldset className="space-y-2 min-w-0">
+                  <legend className="block text-sm font-medium text-[var(--text-primary)] mb-1.5">
+                    Projects
+                  </legend>
+                  {projects.map((project) => (
+                    <div key={project.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor={`detail-project-${project.id}`}
+                        className="text-sm text-[var(--text-secondary)] min-w-0 flex-1 break-words"
+                      >
+                        {project.name}
+                      </label>
+                      <select
+                        id={`detail-project-${project.id}`}
+                        value={verdictEdits[project.id] ?? verdictOf(project.id)}
+                        onChange={(e) =>
+                          setVerdictEdits((prev) => ({
+                            ...prev,
+                            [project.id]: e.target.value as VerdictId | '',
+                          }))
+                        }
+                        className="h-11 sm:h-10 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-input)] text-[var(--text-primary)] text-sm focus:border-[var(--accent)] ui-transition"
+                      >
+                        <option value="">Not on this board</option>
+                        {VERDICTS.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </fieldset>
+              )}
 
               <div className="space-y-1.5">
                 <label

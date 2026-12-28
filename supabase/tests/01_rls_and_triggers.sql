@@ -38,3 +38,20 @@ update items set platform='none';
 select 'T8 platform can be none', bool_and(platform='none') from items;
 update items set platform='tv'; -- expect fail: unknown platform
 update items set colors='{red,orange,yellow,green,teal}'; -- expect fail: too many colors
+-- Project board
+insert into projects(id,name,question) values ('bbbbbbbb-0000-0000-0000-000000000001','Billing','How might we?');
+insert into project_items(project_id,item_id,verdict,position) select 'bbbbbbbb-0000-0000-0000-000000000001', id, 'steal', 1 from items;
+select 'T9 on board', count(*)=1 and bool_and(rev>0) from project_items;
+insert into project_items(project_id,item_id,verdict) select 'bbbbbbbb-0000-0000-0000-000000000001', id, 'maybe' from items; -- expect fail: unknown verdict
+insert into project_items(project_id,item_id,verdict) select 'bbbbbbbb-0000-0000-0000-000000000001', id, 'avoid' from items; -- expect fail: already on board
+update project_items set deleted_at=now();
+insert into project_items(project_id,item_id,verdict) select 'bbbbbbbb-0000-0000-0000-000000000001', id, 'avoid' from items
+  on conflict (project_id,item_id) do update set verdict=excluded.verdict, deleted_at=null;
+select 'T9 re-added', count(*)=1 and bool_and(verdict='avoid' and deleted_at is null) from project_items;
+insert into projects(name) values (''); -- expect fail: empty name
+select id as item1 from items \gset
+set request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+select 'T10 user2 sees no board', (select count(*) from projects)=0 and (select count(*) from project_items)=0;
+insert into projects(id,name) values ('bbbbbbbb-0000-0000-0000-000000000002','Mine');
+insert into project_items(project_id,item_id,verdict) values ('bbbbbbbb-0000-0000-0000-000000000002', :'item1', 'steal'); -- expect fail: foreign item
+insert into project_items(project_id,item_id,verdict) select 'bbbbbbbb-0000-0000-0000-000000000001', id, 'steal' from items; -- expect fail: foreign project

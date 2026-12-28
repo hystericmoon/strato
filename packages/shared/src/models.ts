@@ -11,6 +11,12 @@ export type Item = Tables['items']['Row'];
 export type ItemInsert = Tables['items']['Insert'];
 export type ItemUpdate = Tables['items']['Update'];
 
+export type Project = Tables['projects']['Row'];
+export type ProjectUpdate = Pick<Tables['projects']['Update'], 'name' | 'question'>;
+
+/** Puts one reference on one project's board. The verdict belongs here, not to the item. */
+export type ProjectItem = Tables['project_items']['Row'];
+
 export const ITEM_TYPES = ['link', 'image', 'note'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 

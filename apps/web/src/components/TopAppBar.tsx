@@ -7,7 +7,8 @@ interface TopAppBarProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchChange: (value: string) => void;
-  viewMode: ViewMode;
+  /** Null hides the grid and list switch (project boards). */
+  viewMode: ViewMode | null;
   onViewModeChange: (mode: ViewMode) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
@@ -92,41 +93,43 @@ export function TopAppBar({
         </div>
 
         <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
-          <div
-            role="group"
-            aria-label="Layout view mode"
-            className="inline-flex items-center p-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] shrink-0"
-          >
-            <button
-              type="button"
-              aria-label="Gallery grid view"
-              aria-pressed={viewMode === 'grid'}
-              onClick={() => onViewModeChange('grid')}
-              className={`min-h-[44px] sm:min-h-[32px] px-3 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium ui-transition whitespace-nowrap ${
-                viewMode === 'grid'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
+          {viewMode && (
+            <div
+              role="group"
+              aria-label="Layout view mode"
+              className="inline-flex items-center p-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] shrink-0"
             >
-              <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Gallery</span>
-            </button>
+              <button
+                type="button"
+                aria-label="Gallery grid view"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => onViewModeChange('grid')}
+                className={`min-h-[44px] sm:min-h-[32px] px-3 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium ui-transition whitespace-nowrap ${
+                  viewMode === 'grid'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
+                    : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Gallery</span>
+              </button>
 
-            <button
-              type="button"
-              aria-label="Compact list view"
-              aria-pressed={viewMode === 'list'}
-              onClick={() => onViewModeChange('list')}
-              className={`min-h-[44px] sm:min-h-[32px] px-3 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium ui-transition whitespace-nowrap ${
-                viewMode === 'list'
-                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
-                  : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <List className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">List</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-label="Compact list view"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => onViewModeChange('list')}
+                className={`min-h-[44px] sm:min-h-[32px] px-3 rounded-md inline-flex items-center justify-center gap-1.5 text-xs font-medium ui-transition whitespace-nowrap ${
+                  viewMode === 'list'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xs font-semibold'
+                    : 'border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <List className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">List</span>
+              </button>
+            </div>
+          )}
 
           <button
             type="button"

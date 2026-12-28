@@ -135,6 +135,95 @@ export type Database = {
           },
         ];
       };
+      project_items: {
+        Row: {
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          item_id: string;
+          position: number;
+          project_id: string;
+          rev: number;
+          updated_at: string;
+          user_id: string;
+          verdict: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          item_id: string;
+          position?: number;
+          project_id: string;
+          rev?: number;
+          updated_at?: string;
+          user_id?: string;
+          verdict: string;
+        };
+        Update: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          item_id?: string;
+          position?: number;
+          project_id?: string;
+          rev?: number;
+          updated_at?: string;
+          user_id?: string;
+          verdict?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "project_items_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "project_items_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      projects: {
+        Row: {
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          name: string;
+          question: string | null;
+          rev: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name: string;
+          question?: string | null;
+          rev?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          name?: string;
+          question?: string | null;
+          rev?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

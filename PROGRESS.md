@@ -1,21 +1,23 @@
 # Strato: progress
 
-_Last saved: 2026-12-24_
+_Last saved: 2026-12-28_
 
 ## Where we are
 
-The web app is live at https://stratosave.vercel.app. Everything built so far is merged and no feature PR is open.
+The web app is live at https://strato.hahostudio.id (the old address, stratosave.vercel.app, redirects there). Link preview tags, the preview image and WebSite JSON-LD are live (#30).
+
+**Direction B, the project board, is built and waiting in draft PR #31.** Its migration is not in production yet.
 
 **The latest Android release is [Strato 1.0.7](https://github.com/hystericmoon/strato/releases/tag/android-v7)** (`android-v7`). The published APK was downloaded and checked: checksum, signing key, and the right Supabase and web addresses.
 
-**1.0.3 cannot sign in.** The user hit "Unable to resolve host" on the phone: the GitHub variable `SUPABASE_URL` held the address twice. The user corrected it, and every release from 1.0.4 has the right address. So 1.0.3 does install and open on the phone; **not confirmed yet: updating from inside the app, and signing in on 1.0.4 or later.**
+**1.0.3 cannot sign in.** The user hit "Unable to resolve host" on the phone: the GitHub variable `SUPABASE_URL` held the address twice. The user corrected it, and every release from 1.0.4 has the right address. The user has 1.0.7 on the phone and signing in works. Not said: whether it was installed by the in-app updater.
 
 What each release added:
 
 - 1.0.4: the right address (#24 also makes the release workflow reject a doubled one), and "Try again" waits for the failed download (#22).
 - 1.0.5: a failed sign-in is explained inside the sign-in card, no longer as a raw error in a snackbar (#25).
 - 1.0.6: the Sign In button grows with large text instead of clipping its label (#26).
-- 1.0.7: tapping Save on the edge tab no longer crashes the app (#28). The user reported it from the phone; it happened every time. **Not confirmed on the phone yet.** Cause: the save sheet's Collection menu needs a back press owner, which the overlay window did not have.
+- 1.0.7: tapping Save on the edge tab no longer crashes the app (#28). The user reported it from the phone; it happened every time. Confirmed on the phone: the edge tab saves. Cause: the save sheet's Collection menu needs a back press owner, which the overlay window did not have.
 
 The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
@@ -23,15 +25,15 @@ The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
 | Service | State |
 |---|---|
-| Supabase project **Strato** (`ctlbemjiwvdwwfsxceau`, Tokyo, Postgres 17) | LIVE. Migrations `20261218000000_init`, `20261222000000_item_note` and `20261222100000_item_find` applied and recorded in the migration history. `media` bucket is private. `scrape` is deployed with verify_jwt on. The end-to-end test passed: auth, RLS isolation, scrape, SSRF block. Data: 1 user (owner), 4 default collections, 0 items. The free plan pauses after about 7 days idle; resume it from the dashboard. |
-| Supabase auth URLs | `site_url` is `https://stratosave.vercel.app`. No extra redirect URLs: no app passes one. |
+| Supabase project **Strato** (`ctlbemjiwvdwwfsxceau`, Tokyo, Postgres 17) | LIVE. Migrations `20261218000000_init`, `20261222000000_item_note` and `20261222100000_item_find` applied and recorded in the migration history. `20261229000000_projects` (PR #31) is **not applied yet**. `media` bucket is private. `scrape` is deployed with verify_jwt on. The end-to-end test passed: auth, RLS isolation, scrape, SSRF block. Data: 1 user (owner), 4 default collections, 0 items. The free plan pauses after about 7 days idle; resume it from the dashboard. |
+| Supabase auth URLs | `site_url` is `https://strato.hahostudio.id`. No extra redirect URLs: no app passes one. |
 | Supabase token | Scoped personal access token (project Strato, expires in about 30 days), saved on the user's Default cloud environment for `api.supabase.com`. For the CLI, use the placeholder `SUPABASE_ACCESS_TOKEN` set to a dummy value: `sbp_` followed by 40 zeros; the proxy injects the real token. SQL runs via `POST /v1/projects/<ref>/database/query` with no database password needed. |
 | Vercel | LIVE, connected to GitHub. Every merge to `main` deploys to production, so **apply migrations before merging**. PRs get preview links. |
 | Keys | Publishable (`sb_publishable_…`) goes in the apps. The secret key is never used in any app. |
 
 ## Open PRs
 
-None.
+- #31 `claude/project-board` (draft): projects, board, compare, present. **Apply the migration to production and record it before merging; both need the user's OK.**
 
 ## Android signing key
 
@@ -50,19 +52,22 @@ None.
 - [ ] Extension on real Chrome: the side panel and its keyboard shortcut. Tests drove it as a page, not inside Chrome's own panel.
 - [ ] Password reset with a real email (not sent yet). Supabase's built-in email allows 2 an hour; a custom email service would lift that.
 - [ ] Android sign-in errors: not heard with TalkBack yet. A well-formed but wrong server address still reads as a connection problem.
+- [ ] Web loads references and project links in one request each; Supabase returns at most 1,000 rows by default, so larger libraries need paging.
+- [ ] `WEB_APP_URL` (GitHub variable) was changed to the new domain by the user; the next Android release is the first to use it.
 - [ ] Android Library: the top of the screen is crowded at 200% text.
 
 ## Next steps
 
-1. **User, on the phone:** in Settings, check for updates and install 1.0.7 over the current version. Don't uninstall: unsynced saves would be lost. This is the first real test of the updater. If it offers nothing, install [strato-1.0.7.apk](https://github.com/hystericmoon/strato/releases/download/android-v7/strato-1.0.7.apk) by hand.
-2. **User:** sign in (airplane mode first shows the new error), turn the edge tab on, then try: library with images, sharing a link to Strato, Find. On the edge tab: tap it, tap Save, save a link and find it in the Library; then open the Collection menu and swipe back (the menu closes first, the sheet second). If something crashes, suspect the minified build (`apps/android/app/proguard-rules.pro`).
-3. **User:** try "Forgot password?" with a real email and set a new password.
+1. With the user's OK: apply `supabase/migrations/20261229000000_projects.sql` to production, record it in the migration history, then merge #31.
+2. Try the board on the live site: create a project, add references, move cards, compare, present, and watch a change arrive in a second tab. Check dragging in Firefox; it may not start there because a button covers the card (the card menu does the same moves).
+3. **User:** try "Forgot password?" with a real email and set a new password. It should land on strato.hahostudio.id.
 4. **User:** save `https://linear.app` while signed in on the live site. Colours should show Black. This is still the first real run of colour reading.
-5. Then direction B (project board) and C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
+5. **User, on the phone:** Find, sharing a link to Strato, and the edge tab's Collection menu (a back swipe closes the menu first, the sheet second).
+6. Then direction C (new tab). Mockups: https://claude.ai/artifact/SNnN5U57fQRKHARtZZMHym.
 
 ### Next prompt
 
-> continue session. Strato 1.0.7 is on my phone, I can sign in and the edge tab saves. Start direction B, the project board.
+> continue session. Apply the projects migration to production and merge PR #31.
 
 ## Decisions log
 
@@ -83,6 +88,7 @@ None.
 - Sign-in errors live in the sign-in card, in `SignInError.kt`. They never say which of email or password is wrong.
 - The app installs an update only if its checksum and signing key match. The key lives with the user and in GitHub secrets, never in the repo.
 - Extension Find is a Chrome side panel, not part of the popup.
+- Projects: the verdict (steal, learn, avoid) belongs to the project link, not the reference. Links stay when a project or reference is soft-deleted, so Undo restores the board. Projects load apart from the library, so a failure there never hides references. Every drag has a menu equivalent.
 - Pattern and platform guesses are never stored until the user saves them; platform `none` means "neither", null means "not said".
 
 - The edge tab's sheet runs in a service overlay with no Activity. `OverlayLifecycleOwner` supplies what Compose expects from one (lifecycle, view models, saved state, back presses). Test anything new in the sheet through `StratoEdgeTabSaveTest`, because it can work in the app and still crash there.

@@ -73,6 +73,27 @@ await png('apps/web/public/favicon-32.png', 32, smallTile());
 // iOS applies its own mask, so this one is a full-bleed square.
 await png('apps/web/public/apple-touch-icon.png', 180, svg(180, `<rect width="180" height="180" fill="${blue}"/>${mark(180, 180 * 0.54)}`));
 
+// Link preview (og:image), 1200x630. The mark bleeds off the right edge.
+const fontFace = (family, weight, name) =>
+  `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/ttf;base64,${readFileSync(
+    `${root}apps/android/app/src/main/res/font/${name}`,
+  ).toString('base64')})}`;
+await page.setViewportSize({ width: 1200, height: 630 });
+await page.setContent(`<style>
+  ${fontFace('Jakarta', 700, 'plus_jakarta_sans_bold.ttf')}
+  html,body{margin:0}
+  body{position:relative;width:1200px;height:630px;overflow:hidden;background:${blue};color:#fff;font:700 62px/1.14 Jakarta;letter-spacing:-.025em}
+  .art{position:absolute;left:760px;top:-5px;width:640px;height:640px;opacity:.16}
+  .brand{position:absolute;left:80px;top:72px;display:flex;align-items:center;gap:20px;font-size:44px}
+  .brand svg{width:60px;height:60px}
+  p{position:absolute;left:80px;bottom:72px;margin:0}
+</style>
+<svg class="art" viewBox="0 0 24 24">${mark(24, 24)}</svg>
+<div class="brand"><svg viewBox="0 0 24 24">${mark(24, 24)}</svg>Strato</div>
+<p>Save what inspires you.<br>Find it by what<br>you remember.</p>`);
+await page.evaluate(() => document.fonts.ready);
+await page.screenshot({ path: `${root}apps/web/public/og-image.png` });
+
 // Chrome extension
 const icons = 'apps/extension/public/icons';
 file(`${icons}/tile.svg`, tileSvg);

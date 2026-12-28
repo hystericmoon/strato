@@ -33,7 +33,8 @@ The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
 ## Open PRs
 
-- #31 `claude/project-board` (draft): projects, board, compare, present. **Apply the migration to production and record it before merging; both need the user's OK.**
+- #31 `claude/project-board` (draft): projects, board, compare, present. **Apply the migration to production and record it before merging; both need the user's OK.** CI passed on `cdbb1aa`; only a local test script was added after that. Vercel previews use the production database, so projects show "couldn't load" there until the migration is in.
+- #32 `claude/session-progress` (draft): this file, plus the new domain in `scripts/android-signing-key.sh`. After #31 is merged, update this file before merging #32.
 
 ## Android signing key
 
@@ -67,7 +68,7 @@ The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
 ### Next prompt
 
-> continue session. Apply the projects migration to production and merge PR #31.
+> continue session. Read PROGRESS.md on branch claude/session-progress if main has an older one. Apply the projects migration to production, then merge PR #31 and PR #32.
 
 ## Decisions log
 
@@ -95,6 +96,8 @@ The user also has `strato-extension-4.zip`, the extension build with Find (#18).
 
 ## Environment notes (cloud sessions)
 
+- Web browser checks are local only: `apps/web/scripts/a11y-audit.mjs` and `board-e2e.cjs` (in #31). Both mock Supabase and need a dev server with dummy values. Projects were never tested against the real backend, live sync, Firefox, Safari, touch or a screen reader.
+- Marking a draft PR ready goes through `gh api -X POST repos/hystericmoon/strato/pulls/<n>/ccr/ready_for_review`; a draft can't be merged.
 - Android SDK: `/opt/android-sdk` exists only in a container where it was installed. `dl.google.com` is allowed on the Default environment, so install it again with sdkmanager. Maven Central rate-limits; use the mirror `https://maven-central.storage-download.googleapis.com/maven2` through a Gradle init script.
 - `gh pr create` (GraphQL) is blocked. Use `gh api repos/hystericmoon/strato/pulls -f title=… -f head=… -f base=main -F draft=true -F body=@file`.
 - Android CI has no `apps/android/.env`. Move it aside before running the unit tests, or a test that depends on it passes here and fails there.

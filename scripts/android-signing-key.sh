@@ -7,7 +7,7 @@ set -euo pipefail
 umask 077
 
 repo="hystericmoon/strato"
-default_web_app_url="https://stratosave.vercel.app"
+default_web_app_url="https://strato.hahostudio.id"
 dir="$HOME/strato-signing"
 keystore="$dir/strato-upload.p12"
 passfile="$dir/password.txt"
